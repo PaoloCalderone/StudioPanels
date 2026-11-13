@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=8">
-  <script src="calcoli.js?v=9" defer></script>
-  <script src="disegni.js?v=7" defer></script>
-  <script src="app.js?v=9" defer></script>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script src="calcoli.js?v=10" defer></script>
+  <script src="disegni.js?v=10" defer></script>
+  <script src="app.js?v=10" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -32,22 +32,26 @@
         <input type="text" id="project" maxlength="100" placeholder="Es. Marco Studio">
       </label>
     </div>
+    <div class="alerts" role="status" id="alerts" hidden></div>
     <div class="print-title" id="print-title"></div>
     <section id="configura" class="workspace" aria-label="Configurazione pannelli">
       <section class="card editor">
         <div class="card-head">
           <h2>Pannelli</h2>
-          <button type="button" class="button primary" id="add">+ Aggiungi</button>
+          <div class="panel-actions">
+            <button type="button" class="button quiet" id="remove">Rimuovi</button>
+            <button type="button" class="button primary" id="add">+ Aggiungi</button>
+          </div>
         </div>
         <div id="panel-list" class="panel-list" aria-label="Configurazioni nel progetto"></div>
         <form id="panel-form">
-          <fieldset>
-            <legend>Tipologia</legend>
-            <div class="segments" id="types"></div>
-          </fieldset>
-          <div class="grid two name-grid">
-            <label>Nome gruppo<input data-panel="name" maxlength="100"></label>
-            <label>Quantità<input type="number" data-panel="quantity" min="1" max="200" step="1"></label>
+          <div class="type-quantity">
+            <fieldset><legend>Tipologia</legend><div class="segments" id="types"></div></fieldset>
+            <div><label for="quantity">Quantità</label><div class="stepper">
+              <button type="button" data-quantity="-1" aria-label="Riduci quantità">−</button>
+              <input id="quantity" type="number" data-panel="quantity" min="1" max="200" step="1" inputmode="numeric">
+              <button type="button" data-quantity="1" aria-label="Aumenta quantità">+</button>
+            </div></div>
           </div>
           <fieldset>
             <legend>Dimensionamento a lastre intere</legend>
@@ -71,7 +75,6 @@
               <label>Giunto del telaio<select data-panel="join"><option value="vertical">Montanti interi</option><option value="horizontal">Traverse intere</option></select></label>
               <label>Viti per angolo<input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
             </div>
-            <label class="check"><input type="checkbox" data-panel="back"> Includi tessuto sul retro</label>
           </details>
           <details>
             <summary>Supporti e montaggio</summary>
@@ -89,12 +92,12 @@
             </div>
           </details>
           <div class="editor-actions">
+            <a class="button primary preview-jump" href="#viewer">Vai all’anteprima 3D</a>
             <button type="button" class="button" id="duplicate">Duplica</button>
-            <button type="button" class="button quiet" id="remove">Rimuovi</button>
           </div>
         </form>
       </section>
-      <section class="card viewer">
+      <section class="card viewer" id="viewer">
         <div class="card-head">
           <h2 id="preview-title">Anteprima pannello</h2>
           <div class="segments view-tabs" aria-label="Vista pannello">
@@ -109,6 +112,8 @@
           </label>
         </div>
         <div class="canvas" id="preview"></div>
+        <div id="touch-controls" class="touch-controls" hidden></div>
+        <div id="drill-preview"></div>
         <div class="view-controls tile-controls" id="tile-controls">
           <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
           <div class="tile-actions">
@@ -121,7 +126,6 @@
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
         </div>
         <p class="hint" id="edit-hint">Il + completa un bordo con lastre intere. Cambia orientamento se il bordo non è divisibile per il lato della lastra.</p>
-        <p class="hint" id="edit-message" role="status"></p>
         <dl class="preview-footer" id="preview-footer">
           <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
           <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
@@ -133,7 +137,6 @@
         </div>
       </section>
     </section>
-    <p class="error" role="status" id="error" hidden></p>
     <div class="results" id="results">
       <section id="distinta" class="section">
         <div class="section-head">
@@ -146,9 +149,9 @@
             <label>Lunghezza base tavole (mm)<input type="number" data-stock="board" min="100" max="8000" step="1"></label>
             <label>Taglio lama (mm)<input type="number" data-stock="kerf" min="0" max="15" step="1"></label>
             <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
-            <label>Margine stoffa (%)<input type="number" data-stock="waste" min="0" max="100" step="1"></label>
           </div>
           <p class="hint">Se un taglio supera la lunghezza base, la distinta propone un formato più lungo per quella sezione.</p>
+          <p class="hint">Il fabbisogno di stoffa include fronte, bordi e retro, con il 10% in più.</p>
           <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
         </details>
         <div class="totals" id="totals"></div>

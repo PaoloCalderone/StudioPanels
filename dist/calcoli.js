@@ -7,7 +7,7 @@
     cloud: { label: "Cloud", support: "Set sospensione", supports: 4, screws: 0 },
   };
 
-  const defaultStock = { board: 2400, kerf: 3, roll: 1600, waste: 8, rotate: true, sheetWidth: 600, sheetHeight: 1200, sheetDepth: 50 };
+  const defaultStock = { board: 2400, kerf: 3, roll: 1600, waste: 10, rotate: true, sheetWidth: 600, sheetHeight: 1200, sheetDepth: 50 };
   const edges = {
     left: { axis: "x", along: "y", size: "width", span: "height", before: true },
     right: { axis: "x", along: "y", size: "width", span: "height", before: false },
@@ -19,7 +19,7 @@
     const spec = types[type];
     return {
       type, quantity: 1, thickness: 20, join: "vertical",
-      wrap: 45, back: false, cornerScrews: 2, supports: spec.supports,
+      wrap: 45, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
       columns: 1, rows: 1, stack: 1, orientation: "upright",
     };
@@ -44,13 +44,14 @@
     if (p.type === "autoportante" && p.supports) cuts.push({
       name: "Piedi", length: p.footLength, width: p.footWidth, thickness: p.footThickness, count: p.supports,
     });
-    for (const direction of ["x", "y"]) {
-      const braces = p.braces.filter(brace => brace.axis === direction);
-      if (braces.length) cuts.push({
-        name: direction === "x" ? "Rinforzi orizzontali" : "Rinforzi verticali",
-        length: braces[0].length, width: p.braceWidth, thickness: t, count: braces.length,
-      });
+    const braceCuts = new Map();
+    for (const brace of p.braces) {
+      const name = brace.support ? "Travi orizzontali" : brace.axis === "x" ? "Rinforzi orizzontali" : "Rinforzi verticali";
+      const key = `${name}:${brace.length}`;
+      if (!braceCuts.has(key)) braceCuts.set(key, { name, length: brace.length, width: p.braceWidth, thickness: t, count: 0 });
+      braceCuts.get(key).count++;
     }
+    cuts.push(...braceCuts.values());
     for (const axis of ["x", "y"]) {
       const carriers = p.carriers.filter(carrier => carrier.axis === axis);
       if (carriers.length) cuts.push({
@@ -58,15 +59,78 @@
         length: carriers[0].length, width: p.braceWidth, thickness: t, count: carriers.length,
       });
     }
-    const fabric = [{ name: "Fronte e bordi", width: w + 2 * (d + p.wrap), height: h + 2 * (d + p.wrap) }];
-    if (p.back) fabric.push({ name: "Retro", width: w, height: h });
+    const fabric = [
+      { name: "Fronte e bordi", width: w + 2 * (d + p.wrap), height: h + 2 * (d + p.wrap) },
+      { name: "Retro", width: w, height: h },
+    ];
+    const supportPoints = mountingPoints(p);
+    const holes = screwHoles(p, supportPoints);
     return {
       cuts, fabric, innerWidth, innerHeight,
       area: w * h / 1e6,
-      frameScrews: p.cornerScrews * 4,
-      braceScrews: 4 * (p.braces.length + p.carriers.length),
-      supportScrews: p.supports * p.supportScrews,
+      holes, supportPoints,
+      frameScrews: holes.filter(hole => hole.kind === "Angoli").length,
+      braceScrews: holes.filter(hole => hole.kind === "Rinforzi").length,
+      supportScrews: holes.filter(hole => hole.kind === "Supporti").length,
     };
+  }
+
+  function screwHoles(p, supportPoints) {
+    const { width: w, height: h, depth: d, thickness: t, braceWidth, fillDepth } = p;
+    const holes = [];
+    const add = (face, kind, u, v) => holes.push({ face, kind, u, v });
+    const positions = (count, length, center = length / 2) => Array.from({ length: count }, (_, i) =>
+      Math.round((center + (i + 1) * length / (count + 1) - length / 2) * 10) / 10);
+    const vertical = p.join === "vertical";
+    for (const face of vertical ? ["Sinistra", "Destra"] : ["Alto", "Basso"]) {
+      const span = vertical ? h : w;
+      for (const u of [t / 2, span - t / 2]) {
+        for (const v of positions(p.cornerScrews, p.braces.length ? fillDepth : d)) add(face, "Angoli", u, v);
+      }
+    }
+    for (const piece of [...p.braces, ...p.carriers]) {
+      const horizontal = piece.axis === "x";
+      const span = (horizontal ? w : h) - 2 * t;
+      for (const end of [0, 1]) {
+        const point = piece.start + end * piece.length;
+        const u = t + piece.line;
+        if (point === 0 || point === span) {
+          const face = horizontal ? (end ? "Destra" : "Sinistra") : (end ? "Basso" : "Alto");
+          for (const offset of [-braceWidth / 4, braceWidth / 4]) {
+            add(face, "Rinforzi", u + offset, fillDepth + (piece.level + .5) * t);
+          }
+        } else {
+          const along = t + point + (end ? -1 : 1) * braceWidth / 4;
+          for (const offset of [-braceWidth / 4, braceWidth / 4]) {
+            add("Retro", "Rinforzi", horizontal ? along : u + offset, horizontal ? u + offset : along);
+          }
+        }
+      }
+    }
+    for (const [i, { face, u, v, zone }] of supportPoints.entries()) {
+      if (face === "Basso") {
+        for (const depth of positions(p.supportScrews, d)) {
+          add(`Piede ${i + 1}`, "Supporti", p.footWidth / 2, p.footLength - p.wallGap - d + depth);
+          holes.at(-1).frameU = u;
+          holes.at(-1).frameV = depth;
+        }
+      } else {
+        for (const position of positions(p.supportScrews, Math.min(60, zone), u)) add(face, "Supporti", position, v);
+      }
+    }
+    return holes;
+  }
+
+  function mountingPoints(p) {
+    return Array.from({ length: p.supports }, (_, i) => {
+      if (p.type === "autoportante") return { face: "Basso", u: p.width * (i + .5) / p.supports, v: p.depth / 2 };
+      const upper = p.type === "cloud" ? Math.ceil(p.supports / 2) : p.supports;
+      const lower = i >= upper;
+      const count = lower ? p.supports - upper : upper;
+      const zone = (p.width - 2 * p.thickness) / count;
+      return { face: "Retro", u: p.thickness + zone * ((lower ? i - upper : i) + .5),
+        v: lower ? p.height - p.thickness / 2 : p.thickness / 2, zone };
+    });
   }
 
   function lumber(entries, stock) {
@@ -103,21 +167,37 @@
 
   function fabricPlan(entries, stock) {
     const rectangles = [];
+    const pieces = [];
     let area = 0;
-    for (const { p, data } of entries) for (const cloth of data.fabric) {
-      area += cloth.width * cloth.height * p.quantity / 1e6;
-      for (let i = 0; i < p.quantity; i++) rectangles.push(cloth);
+    const seam = 15;
+    const fits = (w, h) => w <= stock.roll || (stock.rotate && h <= stock.roll);
+    for (const { p, data } of entries) {
+      const cuts = [];
+      for (const cloth of data.fabric) {
+        if (fits(cloth.width, cloth.height)) {
+          cuts.push({ ...cloth, count: 1 });
+          continue;
+        }
+        const turn = stock.rotate && cloth.height < cloth.width;
+        const across = turn ? cloth.height : cloth.width;
+        const along = turn ? cloth.width : cloth.height;
+        const strips = Math.ceil((across - 2 * seam) / (stock.roll - 2 * seam));
+        for (let i = 0; i < strips; i++) {
+          const width = i === strips - 1 ? across + 2 * seam * (strips - 1) - stock.roll * i : stock.roll;
+          cuts.push({ name: `${cloth.name} · telo ${i + 1}/${strips}`, width, height: along, count: 1, sewn: true });
+        }
+      }
+      pieces.push(cuts);
+      for (const cloth of cuts) {
+        area += cloth.width * cloth.height * p.quantity / 1e6;
+        for (let i = 0; i < p.quantity; i++) rectangles.push(cloth);
+      }
     }
     const rows = [];
-    const oversize = [];
     for (const cloth of rectangles.sort((a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height))) {
       const options = [{ across: cloth.width, along: cloth.height }];
-      if (stock.rotate && cloth.width !== cloth.height) options.push({ across: cloth.height, along: cloth.width });
+      if (stock.rotate && !cloth.sewn && cloth.width !== cloth.height) options.push({ across: cloth.height, along: cloth.width });
       const valid = options.filter(o => o.across <= stock.roll);
-      if (!valid.length) {
-        oversize.push(cloth);
-        continue;
-      }
       const candidates = valid.flatMap(option => [
         ...rows.filter(row => row.left >= option.across).map(row => ({ option, row, extra: Math.max(0, option.along - row.length) })),
         { option, row: null, extra: option.along },
@@ -131,13 +211,24 @@
       target.cuts.push(option);
     }
     const length = rows.reduce((sum, row) => sum + row.length, 0);
-    return { area, rows, length, purchase: Math.ceil(length * (1 + stock.waste / 100) / 10) / 100, oversize };
+    return { area, rows, pieces, seam, length, purchase: Math.ceil(length * (1 + stock.waste / 100) / 10) / 100 };
   }
 
   function panelDimensions(p, stock) {
     const tiles = panelTiles(p, stock);
     const { width, height } = tileBounds(tiles);
     const braces = braceLayout(tiles, stock.sheetHeight);
+    const vertical = tiles.filter(tile => tile.height > tile.width);
+    const joins = new Set(vertical.filter(tile => vertical.some(other =>
+      other.x === tile.x && other.y === tile.y + tile.height)).map(tile => tile.y + tile.height));
+    if (!joins.size && !braces.some(piece => piece.axis === "x")) {
+      const adjacent = vertical.find(tile => vertical.some(other => other.y === tile.y && other.x === tile.x + tile.width));
+      if (adjacent) joins.add(adjacent.y + adjacent.height / 2);
+    }
+    for (const line of joins) {
+      if (braces.some(piece => piece.axis === "x" && piece.line === line)) continue;
+      braces.push({ axis: "x", line, start: 0, length: width, level: 0, support: true });
+    }
     const carriers = [];
     for (const axis of ["x", "y"]) {
       const span = axis === "x" ? height : width;
@@ -338,6 +429,8 @@
       return { p, data: { ...data, absorption, perLayer, layers, sheets: perLayer * layers } };
     });
     const sum = callback => entries.reduce((total, entry) => total + callback(entry) * entry.p.quantity, 0);
+    const fabric = fabricPlan(entries, stock);
+    entries.forEach((entry, index) => { entry.data.fabric = fabric.pieces[index]; });
     return {
       entries,
       count: sum(() => 1),
@@ -349,7 +442,7 @@
       sheets: sum(({ data }) => data.sheets),
       supports: Object.fromEntries(Object.keys(types).map(type => [type, sum(({ p }) => p.type === type ? p.supports : 0)])),
       wood: lumber(entries, stock),
-      fabric: fabricPlan(entries, stock),
+      fabric,
     };
   }
 

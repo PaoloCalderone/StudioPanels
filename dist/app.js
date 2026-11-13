@@ -2,24 +2,24 @@
   "use strict";
 
   const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, removeTile, derive, summarize } = PanelMath;
-  const { technical, perspective, absorption } = PanelDraw;
+  const { technical, perspective, absorption, drilling } = PanelDraw;
   const el = id => document.getElementById(id);
   const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
   const f = n => format.format(n);
   const safe = str => String(str).replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-  const defaultGroup = type => ({ ...panel(type), name: types[type].label });
+  const defaultGroup = panel;
   const key = "configuratore-pannelli-v1";
   let project = { name: "", panels: [defaultGroup("parete")], stock: { ...defaultStock }, selected: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (saved?.panels?.length) {
+    if (Array.isArray(saved?.panels)) {
       project = {
         ...project, ...saved,
         panels: saved.panels.map(p => restorePanel(p, defaultStock)),
         stock: {
-          ...defaultStock, ...saved.stock,
+          ...defaultStock, ...saved.stock, waste: defaultStock.waste,
           sheetWidth: defaultStock.sheetWidth, sheetHeight: defaultStock.sheetHeight, sheetDepth: defaultStock.sheetDepth,
         },
       };
@@ -33,10 +33,21 @@
   let selectedTile = null;
   let data = null;
   let csvRows = [];
+  let notices = [];
+  const compactPreview = matchMedia("(max-width: 850px)");
+  if (compactPreview.matches) el("panel-form").querySelector("details").open = false;
 
   const dimension = p => `${f(p.width)} × ${f(p.height)} × ${f(p.depth)}`;
   const centimetres = (...values) => values.map(value => f(value / 10)).join(" × ") + " cm";
-  const group = p => p.name.trim() || types[p.type].label;
+  const group = p => `${types[p.type].label} · ${dimension(p)} mm`;
+
+  function showAlerts(error = "") {
+    const alerts = el("alerts");
+    const messages = [...(error ? [error] : []), ...notices];
+    alerts.hidden = !messages.length;
+    alerts.classList.toggle("has-error", Boolean(error));
+    alerts.innerHTML = messages.map(message => `<p>${safe(message)}</p>`).join("");
+  }
 
   function save() {
     try { localStorage.setItem(key, JSON.stringify(project)); } catch { /* Local storage is optional. */ }
@@ -45,6 +56,10 @@
   function syncFields() {
     projectName.value = project.name;
     const p = project.panels[project.selected];
+    el("panel-form").hidden = !p;
+    el("remove").disabled = !p;
+    el("viewer").hidden = !p;
+    if (!p) return;
     for (const input of [...panelFields, ...stockFields]) {
       const value = input.dataset.panel ? p[input.dataset.panel] : project.stock[input.dataset.stock];
       if (input.type === "checkbox") input.checked = value;
@@ -53,20 +68,24 @@
     el("module-row-label").firstElementChild.textContent = p.type === "cloud" ? "Lastre in lunghezza" : "Lastre in altezza";
     el("uniform-grid").hidden = Boolean(p.tiles);
     el("feet").hidden = p.type !== "autoportante";
-    el("remove").disabled = project.panels.length === 1;
+    for (const button of document.querySelectorAll("[data-quantity]")) {
+      button.disabled = button.dataset.quantity === "-1" ? p.quantity <= 1 : p.quantity >= 200;
+    }
     for (const button of el("types").children) button.setAttribute("aria-pressed", button.dataset.type === p.type);
   }
 
   function list() {
     el("panel-list").innerHTML = project.panels.map((p, i) =>
       `<button type="button" data-index="${i}" aria-pressed="${i === project.selected}">
-        <span><strong>${safe(group(p))}</strong><small>${dimension(panelDimensions(p, project.stock))} mm</small></span><span class="quantity">× ${f(p.quantity)}</span>
+        <span><strong>${types[p.type].label}</strong><small>${dimension(panelDimensions(p, project.stock))} mm</small></span><span class="quantity">× ${f(p.quantity)}</span>
       </button>`).join("");
+    if (!project.panels.length) el("panel-list").textContent = "Aggiungi un pannello per iniziare.";
     el("add").disabled = el("duplicate").disabled = project.panels.length >= 40;
   }
 
   function draw() {
     const selected = project.panels[project.selected];
+    if (!selected) return;
     const p = panelDimensions(selected, project.stock);
     const details = data?.entries[project.selected]?.data;
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
@@ -86,10 +105,10 @@
       axis: "stack", label: "Strati", step: f(sheetDepth / 10), value: p.stack, canRemove: p.stack > 1,
       canAdd: p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
     });
-    const active = document.activeElement?.closest("#preview button[data-axis]");
+    const active = document.activeElement?.closest("#viewer button[data-axis]");
     const previousAxis = active?.dataset.axis;
     const previousChange = active?.dataset.change;
-    for (const id of ["view-controls", "rotation-controls", "edit-hint", "edit-message", "tile-controls"]) el(id).hidden = view !== "3d";
+    for (const id of ["view-controls", "rotation-controls", "edit-hint", "tile-controls"]) el(id).hidden = view !== "3d";
     const tile = details?.absorption.tiles[selectedTile];
     const rotated = tile && rotateTile(selected, project.stock, selectedTile);
     const removed = tile && removeTile(selected, project.stock, selectedTile);
@@ -111,13 +130,21 @@
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
       else if (view === "technical") graphic = technical(p, details);
-      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked, controls, selectedTile);
+      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked, controls, selectedTile, compactPreview.matches);
     }
     el("preview").innerHTML = graphic;
+    el("touch-controls").hidden = view !== "3d" || !details;
+    el("touch-controls").innerHTML = controls.map(({ axis, label, step, canAdd, canRemove }) =>
+      `<div><span>${label} · ${step} cm</span><div>
+        <button type="button" data-axis="${axis}" data-change="-1" aria-label="Riduci ${label.toLowerCase()}" ${canRemove ? "" : "disabled"}>−</button>
+        <button type="button" data-axis="${axis}" data-change="1" aria-label="Aggiungi ${label.toLowerCase()}" ${canAdd ? "" : "disabled"}>+</button>
+      </div></div>`).join("");
+    el("drill-preview").innerHTML = view === "technical" && details ? drilling(p, details) : "";
     if (previousAxis) {
       const selector = `button[data-axis="${previousAxis}"]`;
-      const next = el("preview").querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
-        ?? el("preview").querySelector(`${selector}:enabled`);
+      const controlsContainer = el(compactPreview.matches ? "touch-controls" : "preview");
+      const next = controlsContainer.querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
+        ?? controlsContainer.querySelector(`${selector}:enabled`);
       next?.focus({ preventScroll: true });
     }
     el("preview-title").textContent = view === "fill" ? "Lastre nel telaio" : "Anteprima pannello";
@@ -126,7 +153,7 @@
     el("preview-pattern").textContent = details
       ? `${f(details.perLayer)} per strato × ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"} · ${f(details.sheets)} per pannello` : "";
     el("preview-reinforcement").textContent = p.braces.length
-      ? `${f(p.braces.length)} ${p.braces.length === 1 ? "rinforzo" : "rinforzi"} da 120 cm${p.carriers.length ? ` · ${f(p.carriers.length)} ${p.carriers.length === 1 ? "corrente posteriore" : "correnti posteriori"}` : ""}` : "";
+      ? `${f(p.braces.length)} ${p.braces.length === 1 ? "rinforzo" : "rinforzi"}${p.carriers.length ? ` · ${f(p.carriers.length)} ${p.carriers.length === 1 ? "corrente posteriore" : "correnti posteriori"}` : ""}` : "";
     el("preview-reinforcement").hidden = !p.braces.length;
     el("reinforcement-legend").hidden = !p.braces.length;
     el("carrier-legend").hidden = !p.carriers.length;
@@ -143,14 +170,14 @@
   function drawResults() {
     const { count, faceArea, wood, fabric, sheets, frameScrews, braceScrews, supportScrews, supports, entries } = data;
     const { stock } = project;
-    const issues = [
-      ...(fabric.oversize.length ? [`${fabric.oversize.length} tagli di stoffa non passano nel rotolo. Serve una larghezza utile maggiore o un rivestimento a teli separati.`] : []),
-    ];
+    notices = fabric.pieces.some(cuts => cuts.some(cut => cut.sewn))
+      ? [`Alcuni teli vanno cuciti per adattarsi al rotolo da ${f(stock.roll)} mm. Il piano include ${f(fabric.seam)} mm di margine per lato di cucitura.`] : [];
+    showAlerts();
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
     el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
     const stats = [
       ["Legno", `${f(woodTotal)} tavole`, "Per sezioni distinte"],
-      ["Stoffa", fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m`, "Metri lineari sul rotolo"],
+      ["Stoffa", `${f(fabric.purchase)} m`, "Fronte, bordi e retro · +10%"],
       ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Telaio, rinforzi e supporti"],
       ["Assorbente", `${f(sheets)} lastre`, "Stima per strati"],
     ];
@@ -162,7 +189,7 @@
         `${f(bars.length)} pz`,
         `${f(net / 1000)} m netti${boardLength > stock.board ? ` · formato proposto per tagli fino a ${f(pieces[0])} mm` : ""}`,
       ]),
-      ["Stoffa", `Rotolo utile ${f(stock.roll)} mm`, fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m lineari`, `${f(fabric.area)} m² netti · margine ${f(stock.waste)}%`],
+      ["Stoffa", `Rotolo utile ${f(stock.roll)} mm`, `${f(fabric.purchase)} m lineari`, `${f(fabric.area)} m² di tagli · margine ${f(stock.waste)}%`],
       ["Assorbente", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)} mm`, `${f(sheets)} lastre`, "Lastre intere, conteggiate per strato"],
       ["Viti telaio", "Totale angoli", `${f(frameScrews)} pz`, "Misura da abbinare al giunto e al legno"],
       ...(braceScrews ? [["Viti rinforzi", "4 per rinforzo o corrente", `${f(braceScrews)} pz`, "Due per estremità, dall’esterno"]] : []),
@@ -179,8 +206,7 @@
     ]);
     const purchaseHead = ["Materiale", "Formato / voce", "Da acquistare", "Note"];
     const cutHead = ["Gruppo", "Pezzo", "Misure (mm)", "Per pannello", "Totale"];
-    el("purchase").innerHTML = (issues.length ? `<div class="warnings">${issues.map(issue=>`<p>${safe(issue)}</p>`).join("")}</div>` : "")
-      + table("Lista acquisti", purchaseHead, purchase, "I conteggi commerciali del legno e della stoffa derivano dal piano di taglio proposto.");
+    el("purchase").innerHTML = table("Lista acquisti", purchaseHead, purchase);
     el("cuts").innerHTML = table("Tagli per gruppo", cutHead, cuts);
     const plan = wood.flatMap(profile => profile.bars.map((bar, i) => [
       `${profile.key} mm · tavola ${i + 1}`, `${f(profile.boardLength)} mm`, bar.cuts.map(f).join(" + "), `${f(bar.left)} mm`,
@@ -198,7 +224,6 @@
 
   function guide(p, details) {
     const [uprights, rails] = details.cuts;
-    const wrap = details.fabric[0];
     const fixing = p.type === "autoportante"
       ? `Prepara ${f(p.supports)} piedi da ${f(p.footLength)} × ${f(p.footWidth)} × ${f(p.footThickness)} mm. Il telaio resta a ${f(p.wallGap)} mm dalla parete, con i piedi misurati dalla parete. Verifica la stabilità del pannello finito.`
       : p.type === "cloud"
@@ -209,32 +234,30 @@
       ["Assembla in squadra", `Tieni interi ${p.join === "vertical" ? "i montanti" : "le traverse"} e inserisci gli altri due pezzi fra loro. Controlla le diagonali e assembla con ${f(p.cornerScrews)} viti per angolo.`],
       ["Riempi il vano", `Disponi le lastre intere in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.fillDepth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
       ...(p.braces.length ? [["Fissa i rinforzi sul retro", `Installa ${f(p.braces.length)} rinforzi da 1200 × ${f(p.braceWidth)} × ${f(p.thickness)} mm nei giunti segnati in arancione. Fissa ogni pezzo con 4 viti dall’esterno, due a ogni estremità.${p.carriers.length ? " Nei punti interni fissa il rinforzo ai correnti posteriori in blu. Fissa ciascun corrente alla cornice con due viti a ogni estremità." : ""}${p.carriers.some(piece => piece.axis === "x") && p.carriers.some(piece => piece.axis === "y") ? " Agli incroci dei correnti usa incastri a mezzo legno per mantenerli sullo stesso piano." : ""}`]] : []),
-      ["Rivesti il pannello", `Taglia il telo da ${f(wrap.width)} × ${f(wrap.height)} mm. Tendi il tessuto sul fronte e fissalo sul retro con un risvolto di ${f(p.wrap)} mm.${p.back ? ` Aggiungi il telo posteriore da ${f(p.width)} × ${f(p.height)} mm.` : ""}`],
+      ["Rivesti il pannello", `Usa i tagli di stoffa in distinta per coprire fronte, bordi e retro. Ripiega il tessuto sul retro con un risvolto di ${f(p.wrap)} mm.${details.fabric.some(cut => cut.sewn) ? " Unisci i teli numerati con una cucitura da 15 mm per lembo." : ""}`],
       ["Prepara il montaggio", p.supports ? fixing : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
     ];
     return `<article class="card guide"><div class="guide-header"><h3>${safe(group(p))}</h3>
-      <p>${types[p.type].label} · ${dimension(p)} mm · ${f(p.quantity)} pz</p></div>
+      <p>${f(p.quantity)} pz</p></div>
       <div class="guide-grid"><div class="guide-drawings"><div class="drawing">${technical(p, details)}</div><div class="drawing">${absorption(p, details)}</div></div>
-      <ol>${steps.map(([name,text])=>`<li><strong>${name}</strong><p>${safe(text)}</p></li>`).join("")}</ol></div></article>`;
+      <ol>${steps.map(([name,text])=>`<li><strong>${name}</strong><p>${safe(text)}</p></li>`).join("")}</ol></div>${drilling(p, details)}</article>`;
   }
 
   function refresh() {
-    el("edit-message").textContent = "";
     const selected = project.panels[project.selected];
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
-    el("module-info").textContent = `Lastra ${centimetres(sheetWidth, sheetHeight, sheetDepth)} · Il telaio aggiunge ${f(2 * selected.thickness)} mm a larghezza e ${selected.type === "cloud" ? "lunghezza" : "altezza"}.`;
+    if (selected) el("module-info").textContent = `Lastra ${centimetres(sheetWidth, sheetHeight, sheetDepth)} · Il telaio aggiunge ${f(2 * selected.thickness)} mm a larghezza e ${selected.type === "cloud" ? "lunghezza" : "altezza"}.`;
     list();
     el("print-title").textContent = project.name ? `Pannelli acustici · ${project.name}` : "Pannelli acustici";
     try {
       data = summarize(project.panels, project.stock);
-      el("error").hidden = true;
-      el("results").hidden = false;
-      el("print").disabled = false;
+      el("results").hidden = !selected;
+      el("print").disabled = !selected;
       drawResults();
     } catch (error) {
       data = null;
-      el("error").textContent = error.message;
-      el("error").hidden = false;
+      notices = [];
+      showAlerts(error.message);
       el("results").hidden = true;
       el("print").disabled = true;
     }
@@ -252,7 +275,6 @@
     const defaults = defaultGroup(type);
     project.panels[project.selected] = {
       ...current, type, supports: defaults.supports, supportScrews: defaults.supportScrews,
-      name: current.name === types[current.type].label ? defaults.name : current.name,
     };
     syncFields();
     refresh();
@@ -265,17 +287,17 @@
     selectedTile = null;
     syncFields();
     refresh();
-    el("panel-list").querySelector(`[data-index="${project.selected}"]`).focus();
+    el("panel-list").querySelector(`[data-index="${project.selected}"]`).focus({ preventScroll: true });
   });
 
   for (const [id, action] of Object.entries({
     add() { project.panels.push(defaultGroup("parete")); project.selected = project.panels.length - 1; },
     duplicate() {
       const original = project.panels[project.selected];
-      project.panels.push({ ...original, name: `${group(original).slice(0, 92)} copia` });
+      project.panels.push({ ...original });
       project.selected = project.panels.length - 1;
     },
-    remove() { project.panels.splice(project.selected, 1); project.selected = Math.min(project.selected, project.panels.length - 1); },
+    remove() { project.panels.splice(project.selected, 1); project.selected = Math.max(0, Math.min(project.selected, project.panels.length - 1)); },
   })) el(id).addEventListener("click", () => {
     action();
     selectedTile = null;
@@ -289,8 +311,7 @@
       const property = field.dataset.panel ?? field.dataset.stock;
       if (field.type === "number" && (field.value === "" || !field.validity.valid)) {
         field.setAttribute("aria-invalid", "true");
-        el("error").textContent = `Inserisci un numero intero da ${field.min} a ${field.max}.`;
-        el("error").hidden = false;
+        showAlerts(`Inserisci un numero intero da ${field.min} a ${field.max}.`);
         el("results").hidden = true;
         el("print").disabled = true;
         return;
@@ -298,6 +319,7 @@
       field.removeAttribute("aria-invalid");
       target[property] = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
       if (["columns", "rows", "orientation"].includes(property)) selectedTile = null;
+      if (property === "quantity") syncFields();
       refresh();
     });
     field.addEventListener("blur", () => {
@@ -308,6 +330,11 @@
     });
   }
   el("panel-form").addEventListener("submit", event => event.preventDefault());
+  for (const button of document.querySelectorAll("[data-quantity]")) button.addEventListener("click", () => {
+    project.panels[project.selected].quantity += Number(button.dataset.quantity);
+    syncFields();
+    refresh();
+  });
   projectName.addEventListener("input", () => {
     project.name = projectName.value;
     refresh();
@@ -318,7 +345,7 @@
     for (const other of document.querySelectorAll("[data-view]")) other.setAttribute("aria-pressed", other === button);
     draw();
   });
-  el("preview").addEventListener("click", event => {
+  el("viewer").addEventListener("click", event => {
     const tile = event.target.closest("[data-tile]");
     if (tile) {
       selectTile(Number(tile.dataset.tile));
@@ -326,7 +353,7 @@
     }
     const button = event.target.closest("button[data-axis]");
     if (!button || button.disabled) {
-      if (selectedTile !== null) selectTile(null);
+      if (event.target.closest("#preview") && selectedTile !== null) selectTile(null);
       return;
     }
     const p = project.panels[project.selected];
@@ -338,7 +365,7 @@
     try {
       derive(panelDimensions(edited, project.stock));
     } catch (error) {
-      el("edit-message").textContent = error.message;
+      showAlerts(error.message);
       return;
     }
     project.panels[project.selected] = edited;
@@ -365,7 +392,7 @@
       try {
         derive(panelDimensions(edited, project.stock));
       } catch (error) {
-        el("edit-message").textContent = error.message;
+        showAlerts(error.message);
         return;
       }
       project.panels[project.selected] = edited;
@@ -377,10 +404,11 @@
   }
   el("added-orientation").addEventListener("change", event => {
     addedOrientation = event.target.value;
-    el("edit-message").textContent = "";
+    showAlerts();
     draw();
   });
   for (const id of ["rotation", "exploded"]) el(id).addEventListener("input", draw);
+  compactPreview.addEventListener("change", draw);
   el("print").addEventListener("click", () => window.print());
 
   el("csv").addEventListener("click", () => {

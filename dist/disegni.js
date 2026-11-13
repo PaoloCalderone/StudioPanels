@@ -55,14 +55,14 @@
       const dimensions = `${fmt(width)} × ${fmt(height)} mm`;
       const label = w >= 62 && h >= 24 ? dimensions : w >= 21 && h >= 18 ? index + 1 : "";
       return `<g><title>Lastra ${index + 1} · ${dimensions}</title>
-        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="#d2dfbb" stroke="#596c47" stroke-width=".85"/>
+        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="#bed4e6" stroke="#5b7890" stroke-width=".85"/>
         ${label ? `<text x="${px + w / 2}" y="${py + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${label}</text>` : ""}</g>`;
     }).join("");
     const stackScale = 180 / p.depth;
     let stackY = 50;
     const stack = layerDepths.map(depth => {
       const h = depth * stackScale;
-      const layer = `<rect x="369" y="${stackY}" width="83" height="${h}" fill="#d2dfbb" stroke="#596c47" stroke-width=".85"/>
+      const layer = `<rect x="369" y="${stackY}" width="83" height="${h}" fill="#bed4e6" stroke="#5b7890" stroke-width=".85"/>
         ${h >= 16 ? `<text x="410.5" y="${stackY + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${fmt(depth)} mm</text>` : ""}`;
       stackY += h;
       return layer;
@@ -87,7 +87,7 @@
     </svg>`;
   }
 
-  function perspective(p, data, rotation, exploded, moduleControls = [], selectedTile = null) {
+  function perspective(p, data, rotation, exploded, moduleControls = [], selectedTile = null, compact = false) {
     const cloud = p.type === "cloud";
     const a = rotation * Math.PI / 180;
     const tilt = cloud ? .69 : .22;
@@ -112,8 +112,8 @@
     }
     const cloth = ["#e9e7df","#d5d1c5","#d5d0c4","#c8c3b7","#f7f4e9","#c6c0b2"];
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
-    const core = ["#c6d5aa","#b7c69a","#aab98f","#bac8a0","#dbe7c2","#a7b794"];
-    const highlighted = ["#82b9a0","#70a58e","#629782","#70a58e","#a4d0b8","#629782"];
+    const core = ["#9fbdd5","#8ba9c0","#7697b1","#8babc4","#bad2e5","#7599b4"];
+    const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
     if (exploded || moduleControls.length) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
@@ -155,7 +155,7 @@
     const left = Math.min(...all.map(v=>v.x)), right = Math.max(...all.map(v=>v.x));
     const top = Math.min(...all.map(v=>v.y)), bottom = Math.max(...all.map(v=>v.y));
     const interactive = moduleControls.length > 0;
-    const scale = Math.min((interactive ? 245 : 362)/(right-left),(interactive ? 168 : 265)/(bottom-top));
+    const scale = Math.min((interactive && !compact ? 245 : 423)/(right-left),(interactive && !compact ? 168 : 282)/(bottom-top));
     const screen = ({x,y}) => [
       260+(x-(left+right)/2)*scale,
       169+(y-(top+bottom)/2)*scale,
@@ -182,7 +182,7 @@
       }
       return `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
     }).join("");
-    const handles = moduleControls.map(({axis, label, value, canAdd, canRemove, step}) => {
+    const handles = (compact ? [] : moduleControls).map(({axis, label, value, canAdd, canRemove, step}) => {
       const positions = {
         top: { anchor: [w/2,0,0], x: 203, y: 7, joint: [260,65] },
         left: { anchor: [0,h/2,0], x: 5, y: 140, joint: [119,168] },
@@ -210,5 +210,47 @@
     </svg>`;
   }
 
-  globalThis.PanelDraw = { technical, perspective, absorption };
+  function drilling(p, data) {
+    if (!data.holes.length && !p.supports) return "";
+    const sections = new Map();
+    for (const hole of data.holes) {
+      if (!sections.has(hole.face)) sections.set(hole.face, []);
+      sections.get(hole.face).push(hole);
+    if (hole.frameU !== undefined) {
+      if (!sections.has("Basso")) sections.set("Basso", []);
+      sections.get("Basso").push({ kind: hole.face, u: hole.frameU, v: hole.frameV });
+    }
+    }
+    const faceSize = face => {
+      if (face === "Retro") return [p.width, p.height, "da sinistra", "dall’alto"];
+      if (face.startsWith("Piede")) return [p.footWidth, p.footLength, "dal bordo sinistro", "dalla punta anteriore"];
+      return [face === "Sinistra" || face === "Destra" ? p.height : p.width, p.depth,
+        face === "Sinistra" || face === "Destra" ? "dall’alto" : "da sinistra", "dal fronte"];
+    };
+    const sectionsHtml = [...sections].map(([face, holes]) => {
+      const [width, depth, xLabel, yLabel] = faceSize(face);
+      const positions = holes.map(({ kind, u, v }, index) => {
+        const label = `Foro ${index + 1} · ${kind} · ${fmt(u)} / ${fmt(v)} mm`;
+        return `<g><title>${label}</title><circle cx="${24 + 272 * u / width}" cy="${20 + 66 * v / depth}" r="3.6" fill="#17456c" stroke="#fff" stroke-width="1.2"/></g>`;
+      }).join("");
+      const rows = holes.map(({ kind, u, v }, i) =>
+        `<tr><td>${i + 1}</td><td>${kind}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("");
+      return `<div class="drill-face"><h4>${face}</h4>
+        <svg viewBox="0 0 320 109" role="img" aria-label="${face}, ${holes.length} fori">
+          <rect x="24" y="20" width="272" height="66" rx="3" fill="#dce7f0" stroke="#6283a0"/>
+          ${positions}
+          <text x="160" y="102" text-anchor="middle" class="svg-dim">${fmt(width)} mm</text>
+          <text x="160" y="14" text-anchor="middle" class="svg-dim">Secondo asse ${fmt(depth)} mm</text>
+        </svg><table><thead><tr><th>Foro</th><th>Uso</th><th>U ${xLabel}</th><th>V ${yLabel}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }).join("");
+  const mounts = data.supportPoints.filter(point => point.face === "Retro");
+  const mountTable = mounts.length ? `<div class="drill-face"><h4>Centri di montaggio sul retro</h4>
+    <table><thead><tr><th>Punto</th><th>Da sinistra (mm)</th><th>Dall’alto (mm)</th></tr></thead>
+    <tbody>${mounts.map(({ u, v }, i) => `<tr><td>${i + 1}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello. Le viste delle facce sono schematiche.</p>
+    <div class="drill-grid">${sectionsHtml}${mountTable}</div>
+      <p class="hint">Diametro e profondità dei prefori dipendono dalle viti scelte. Per staffe e sospensioni, adegua le posizioni al modello di ferramenta.</p></section>`;
+  }
+
+  globalThis.PanelDraw = { technical, perspective, absorption, drilling };
 })();
