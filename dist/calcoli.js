@@ -18,7 +18,7 @@
   function panel(type = "parete") {
     const spec = types[type];
     return {
-      type, quantity: 1, thickness: 20, join: "vertical", fabricColor: "#7898b1",
+      type, quantity: 1, thickness: 20, join: "vertical",
       wrap: 45, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, feetEnabled: true, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
       columns: 1, rows: 1, stack: 1, orientation: "upright",

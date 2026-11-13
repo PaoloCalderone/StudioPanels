@@ -3,6 +3,36 @@
   const { types } = PanelMath;
   const fmt = n => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(n);
 
+  function reinforcementQuotes(p, left, top, scale, startY, canvasWidth, dashed) {
+    const pieces = [...p.braces, ...p.carriers];
+    if (!pieces.length) return { drawing: "", height: startY };
+    const columns = 2;
+    const section = `${fmt(p.depth)} × ${fmt(p.thickness)} mm`;
+    const lines = pieces.map((piece, i) => {
+      const horizontal = piece.axis === "x";
+      const x = left + (p.thickness + (horizontal ? piece.start : piece.line)) * scale;
+      const y = top + (p.thickness + (horizontal ? piece.line : piece.start)) * scale;
+      const length = piece.length * scale;
+      const color = piece.level ? "#466b92" : "#94431e";
+      const id = `${piece.level ? "C" : "R"}${i + 1 - (piece.level ? p.braces.length : 0)}`;
+      const mx = x + (horizontal ? length / 2 : 0);
+      const my = y + (horizontal ? 0 : length / 2);
+      return { id, mx, my, line: `<path d="M${x} ${y}${horizontal ? "h" : "v"}${length}" stroke="${color}" stroke-width="2.5" stroke-dasharray="${dashed || piece.level ? "4 2" : "none"}"/>`,
+        text: `${id} · X ${fmt(p.thickness + (horizontal ? piece.start : piece.line))} · Y ${fmt(p.thickness + (horizontal ? piece.line : piece.start))} · L ${fmt(piece.length)}` };
+    });
+    const legend = lines.map(({text}, i) =>
+      `<text x="${18 + (i % columns) * canvasWidth / columns}" y="${startY + 31 + Math.floor(i / columns) * 15}" class="svg-dim">${text}</text>`).join("");
+    const markers = lines.map(({id, mx, my}) =>
+      `<g><rect x="${mx - 11}" y="${my - 7}" width="22" height="14" rx="3" fill="#fbfdff" stroke="#a77961" stroke-width=".7"/>
+        <text x="${mx}" y="${my + 3.2}" text-anchor="middle" class="svg-callout">${id}</text></g>`).join("");
+    return {
+      drawing: `${lines.map(item => item.line).join("")}${markers}
+        <text x="18" y="${startY}" class="svg-label">RINFORZI E CORRENTI · SEZIONE ${section}</text>
+        <text x="18" y="${startY + 15}" class="svg-callout">X da sinistra · Y dall’alto · inizio sull’asse del pezzo · L lunghezza</text>${legend}`,
+      height: startY + 25 + Math.ceil(lines.length / columns) * 15,
+    };
+  }
+
   function technical(p, data) {
     const { width, height, depth, thickness } = p;
     const scale = Math.min(195 / width, 160 / height);
@@ -22,12 +52,7 @@
     const frame = vert
       ? board(x,y,t,h) + board(x+w-t,y,t,h) + board(x+t,y,w-2*t,t) + board(x+t,y+h-t,w-2*t,t)
       : board(x,y,w,t) + board(x,y+h-t,w,t) + board(x,y+t,t,h-2*t) + board(x+w-t,y+t,t,h-2*t);
-    const braces = [...p.braces, ...p.carriers].map(piece => {
-      const horizontal = piece.axis === "x";
-      const bx = x+t+(horizontal ? piece.start : piece.line)*scale;
-      const by = y+t+(horizontal ? piece.line : piece.start)*scale;
-      return `<path d="M${bx} ${by}${horizontal ? "h" : "v"}${piece.length*scale}" stroke="${piece.level ? "#466b92" : "#a25024"}" stroke-width="2.5" stroke-dasharray="4 2"/>`;
-    }).join("");
+    const braces = reinforcementQuotes(p, x, y, scale, 270, 474, true);
     const foot = p.type === "autoportante" && p.supports ? (() => {
       const s = 105 / p.footLength, wall = 441, floor = y+h;
       const start = wall-p.footLength*s, rear = wall-p.wallGap*s, f = Math.max(4,p.footThickness*s);
@@ -38,10 +63,10 @@
         + (p.wallGap ? measure(rear,y-10,wall,y-10,p.wallGap) : "");
     })() : "";
     const frontTitle = p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO";
-    return `<svg viewBox="0 0 474 264" role="img" aria-label="Quote pannello ${types[p.type].label.toLowerCase()} in millimetri">
+    return `<svg viewBox="0 0 474 ${braces.drawing ? braces.height : 264}" role="img" aria-label="Quote pannello ${types[p.type].label.toLowerCase()} in millimetri">
       <text class="svg-label" x="144" y="15" text-anchor="middle">${frontTitle}</text>
       <text class="svg-label" x="386" y="15" text-anchor="middle">${foot ? "LATO E DISTACCO" : "SEZIONE LATERALE"}</text>
-      ${inner}${frame}${braces}
+      ${inner}${frame}${braces.drawing}
       ${measure(x,y+h+19,x+w,y+h+19,width)}
       ${measure(x-19,y,x-19,y+h,height,true)}
       ${foot || (board(386-sideWidth/2,y,sideWidth,h)+measure(386-sideWidth/2,y+h+19,386+sideWidth/2,y+h+19,depth))}
@@ -77,19 +102,12 @@
       stackY += h;
       return layer;
     }).join("");
-    const joints = [...p.carriers, ...p.braces].map(piece => {
-      const x = left + (p.thickness + (piece.axis === "x" ? piece.start : piece.line)) * scale;
-      const y = top + (p.thickness + (piece.axis === "x" ? piece.line : piece.start)) * scale;
-      const length = piece.length * scale;
-      const color = piece.level ? "#466b92" : "#a25024";
-      return `<g><title>${piece.level ? "Corrente interno" : "Rinforzo"} · ${fmt(piece.length)} mm</title>
-        <path d="M${x} ${y}${piece.axis === "x" ? "h" : "v"}${length}" stroke="${color}" stroke-width="3" stroke-dasharray="${piece.level ? "5 3" : "none"}"/></g>`;
-    }).join("");
-    return `<svg viewBox="0 0 490 285" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati e ${p.braces.length} rinforzi">
+    const joints = reinforcementQuotes(p, left, top, scale, 288, 490, false);
+    return `<svg viewBox="0 0 490 ${joints.drawing ? joints.height : 285}" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati e ${p.braces.length} rinforzi">
       <text x="180" y="24" text-anchor="middle" class="svg-label">DISPOSIZIONE DI UNO STRATO</text>
       <text x="410.5" y="24" text-anchor="middle" class="svg-label">SEZIONE</text>
       <rect x="${left}" y="${top}" width="${p.width * scale}" height="${p.height * scale}" fill="#ddaf79" stroke="#8b653e"/>
-      ${tileShapes}${joints}${stack}
+      ${tileShapes}${joints.drawing}${stack}
       <text x="180" y="265" text-anchor="middle" class="svg-dim">Vano ${fmt(data.innerWidth)} × ${fmt(data.innerHeight)} mm</text>
       <text x="410.5" y="265" text-anchor="middle" class="svg-dim">Spessore ${fmt(p.depth)} mm</text>
     </svg>`;
@@ -108,65 +126,45 @@
       const back = -px*Math.sin(a)+z0*Math.cos(a);
       return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
     }
-    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null, surface = "") {
+    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null) {
       const vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
         .map(([i,j,k]) => project(x+i*width,y+j*height,z+k*depth));
       const faces = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
       for (const [i, face] of faces.entries()) {
         const v = face.map(k => vertices[k]);
         const cross = (v[1].x-v[0].x)*(v[2].y-v[1].y)-(v[1].y-v[0].y)*(v[2].x-v[1].x);
-        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross, surface });
+        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross });
       }
     }
-    const fabricColor = /^#[0-9a-f]{6}$/i.test(p.fabricColor) ? p.fabricColor : "#7898b1";
-    const cloth = [1, .85, .91, .79, 1.12, .75].map(shade =>
-      "#" + fabricColor.slice(1).match(/../g).map(component =>
-        Math.min(255, Math.round(parseInt(component, 16) * shade)).toString(16).padStart(2, "0")).join(""));
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
     const core = ["#9fbdd5","#8ba9c0","#7697b1","#8babc4","#bad2e5","#7599b4"];
     const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
     const separation = Math.max(w,h) * .16 * explosion;
     const frameGap = separation * .2;
-    const fabricLip = Math.min(3, t / 4);
     add(-frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
     add(w-t+frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
     add(vert ? t : 0,-frameGap,0,vert ? w-2*t : w,t,d,wood,1);
     add(vert ? t : 0,h-t+frameGap,0,vert ? w-2*t : w,t,d,wood,1);
-    if (explosion) {
-      const { parts, layerDepths } = data.absorption;
-      const separated = parts.flat().length * layerDepths.length <= 180;
-      const fillDepth = p.fillDepth;
-      const depths = explosion && separated ? layerDepths : [fillDepth];
-      let z = fillDepth;
-      for (const layerDepth of depths) {
-        z -= layerDepth + separation / depths.length;
-        parts.forEach((pieces, index) => {
-          for (const tile of pieces) {
-            add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
-          }
-        });
-      }
-      const reinforcement = ["#c58048","#a86638","#a45b30","#ac6a3d","#d69c67","#91542d"];
-      const carrier = ["#7f9db1","#648396","#627a8b","#6e8796","#91aebf","#627282"];
-      for (const piece of [...p.braces, ...p.carriers]) {
-        const horizontal = piece.axis === "x";
-        const x = t + (horizontal ? piece.start : piece.line - t / 2);
-        const y = t + (horizontal ? piece.line - t / 2 : piece.start);
-        add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement,1);
-      }
-      add(fabricLip,fabricLip,z-separation * .8,w-2*fabricLip,h-2*fabricLip,2,cloth,2,null,"fabric");
-      add(fabricLip,fabricLip,d+separation * .55,w-2*fabricLip,h-2*fabricLip,2,cloth,-1,null,"fabric");
-    } else {
-      add(fabricLip,fabricLip,-2,w-2*fabricLip,h-2*fabricLip,2,cloth,2,null,"fabric");
-      // The fabric covers the tiles; invisible hit areas keep the assembly editable.
-      for (const [index, tile] of data.absorption.tiles.entries()) {
-        const x = t + tile.x, y = t + tile.y;
-        const v = [[x,y],[x+tile.width,y],[x+tile.width,y+tile.height],[x,y+tile.height]]
-          .map(([u,v]) => project(u,v,-2.1));
-        points.push({ v, depth:0, color:index === selectedTile ? "#ffffff30" : "transparent",
-          layer: 3, tile:index, area:tile.width*tile.height, surface:"tile-target" });
-      }
+    const { parts, layerDepths } = data.absorption;
+    const separated = parts.flat().length * layerDepths.length <= 180;
+    const depths = explosion && separated ? layerDepths : [p.fillDepth];
+    let z = p.fillDepth;
+    for (const layerDepth of depths) {
+      z -= layerDepth + separation / depths.length;
+      parts.forEach((pieces, index) => {
+        for (const tile of pieces) {
+          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
+        }
+      });
+    }
+    const reinforcement = ["#c58048","#a86638","#a45b30","#ac6a3d","#d69c67","#91542d"];
+    const carrier = ["#7f9db1","#648396","#627a8b","#6e8796","#91aebf","#627282"];
+    for (const piece of [...p.braces, ...p.carriers]) {
+      const horizontal = piece.axis === "x";
+      const x = t + (horizontal ? piece.start : piece.line - t / 2);
+      const y = t + (horizontal ? piece.line - t / 2 : piece.start);
+      add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement,1);
     }
     if (p.type === "autoportante") {
       for (const foot of data.supportPoints) {
@@ -221,8 +219,7 @@
       } else if (face.layer) {
         action = ' pointer-events="none"';
       }
-      const stroke = face.surface === "tile-target" ? "none" : face.surface === "fabric" ? "#344f63" : "#594e3e";
-      return `<polygon${action} data-surface="${face.surface}" points="${vertices.join(" ")}" fill="${face.color}" stroke="${stroke}" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
+      return `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
     }).join("");
     const screws = screwPositions.map(({ hole, base, tip, head }) => {
       const [hx, hy] = screen(head);
@@ -291,23 +288,47 @@
       const x = u => 24 + 272 * u / width;
       const y = v => 20 + 92 * (v-front) / (rear-front);
       const footprints = feet.map(foot => `<rect x="${x(foot.left)}" y="${y(foot.front)}" width="${272*p.footWidth/width}" height="${y(foot.front+p.footLength)-y(foot.front)}" rx="2" fill="#f0d8bd" stroke="#9a6840"/>`).join("");
+      const columns = new Map();
+      const levels = new Set();
       const positions = holes.map(({ id, kind, u, v }, index) => {
         const label = `Foro ${id ?? index + 1} · ${kind} · ${fmt(u)} / ${fmt(v)} mm`;
+        columns.set(u, Math.min(columns.get(u) ?? Infinity, v));
+        levels.add(v);
         return `<g><title>${label}</title><circle cx="${x(u)}" cy="${y(v)}" r="3.6" fill="#17456c" stroke="#fff" stroke-width="1.2"/></g>`;
       }).join("");
+      const lanes = [];
+      const uQuotes = [...columns].sort((a,b) => a[0] - b[0]).map(([u,v]) => {
+        const label = fmt(u);
+        const labelWidth = label.length * 6 + 6;
+        const labelX = Math.max(24 + labelWidth / 2, Math.min(296 - labelWidth / 2, x(u)));
+        let i = lanes.findIndex(end => end <= labelX - labelWidth / 2);
+        if (i < 0) i = lanes.length;
+        lanes[i] = labelX + labelWidth / 2;
+        const lane = 125 + i * 13;
+        return `<path class="hole-guide" d="M${x(u)} ${y(v)}V${lane - 9}"/>
+          <text class="svg-callout" x="${labelX}" y="${lane}" text-anchor="middle">${label}</text>`;
+      }).join("");
+      let lastDepthLabel = 10;
+      const vQuotes = [...levels].sort((a,b) => a-b).map(v => {
+        const yLabel = Math.max(y(v) + 3, lastDepthLabel + 11);
+        lastDepthLabel = yLabel;
+        return `<path class="hole-guide" d="M297 ${y(v)}H305L316 ${yLabel - 3}"/>
+          <text class="svg-callout" x="320" y="${yLabel}">${fmt(v)}</text>`;
+      }).join("");
+      const diagramHeight = Math.max(147 + (lanes.length - 1) * 13, lastDepthLabel + 18);
       const rows = holes.map(({ id, kind, u, v }, i) =>
         `<tr><td>${id ?? i + 1}</td><td>${kind}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("");
       const title = { Alto:"Sopra", Basso:"Sotto", Retro:"Giunzioni interne · vista posteriore" }[face] ?? face;
       return `<div class="drill-face"><h4>${title}</h4>
-        <svg viewBox="0 0 320 135" role="img" aria-label="${face}, ${holes.length} fori">
+        <svg viewBox="0 0 365 ${diagramHeight}" role="img" aria-label="${title}, ${holes.length} fori quotati">
           ${footprints}
           <rect x="24" y="${y(0)}" width="272" height="${y(depth)-y(0)}" rx="3" fill="#dce7f0" fill-opacity=".82" stroke="#6283a0"/>
-          ${positions}
-          <text x="160" y="129" text-anchor="middle" class="svg-dim">${fmt(width)} mm</text>
-          <text x="160" y="14" text-anchor="middle" class="svg-dim">Secondo asse ${fmt(depth)} mm</text>
+          ${uQuotes}${vQuotes}${positions}
+          <text x="160" y="${diagramHeight - 5}" text-anchor="middle" class="svg-dim">U · ${fmt(width)} mm</text>
+          <text x="160" y="14" text-anchor="middle" class="svg-dim">V · ${fmt(depth)} mm</text>
         </svg>${rows ? `<table><thead><tr><th>Foro</th><th>Uso</th><th>U ${xLabel}</th><th>V ${yLabel}</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="hint">Nessun foro previsto.</p>'}</div>`;
     }).join("");
-    return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello.${data.supportPoints.length ? " Lo stesso codice P indica il foro del piede e il foro corrispondente nella vista Sotto." : ""}</p>
+    return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Quote dei centri in mm. U lungo il pezzo, V sull’altro asse. Le tabelle indicano l’origine di ciascuna quota.${data.supportPoints.length ? " Lo stesso codice P identifica il foro sul piede e nella vista Sotto." : ""}</p>
       <div class="drill-grid">${sectionsHtml}</div>
       <p class="hint">Diametro e profondità dei prefori dipendono dalle viti scelte.${p.type !== "autoportante" && p.supports ? " I fori di montaggio si tracciano sulla ferramenta effettiva." : ""}</p></section>`;
   }

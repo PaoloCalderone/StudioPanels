@@ -128,7 +128,9 @@ details[open] > summary { margin-bottom: 10px; }
 .drill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 8px; margin: 9px 0; }
 .drill-face { border: 1px solid var(--line); border-radius: 9px; padding: 8px; overflow: auto; }
 .drill-face h4 { margin: 0; }
-.drill-face svg { display: block; width: 100%; max-height: 112px; }
+.drill-face svg { display: block; width: 100%; }
+.svg-callout { fill: #234862; font: 700 9.5px system-ui, sans-serif; }
+.hole-guide { fill: none; stroke: #7293ac; stroke-width: .65; stroke-dasharray: 2 2; }
 .drill-face th, .drill-face td { padding: 4px; font-size: .73rem; }
 .section { margin-top: 32px; scroll-margin-top: 16px; }
 .section-head { margin-bottom: 13px; }
