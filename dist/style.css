@@ -85,7 +85,6 @@ details[open] > summary { margin-bottom: 10px; }
 .module-handle button[data-change="-1"] { background: var(--pale); color: var(--green); }
 .module-handle button:not(:disabled):hover { filter: brightness(1.17); }
 .module-handle output { font-size: 14px; font-weight: 750; }
-.enable-3d-sizing { margin-top: 8px; white-space: normal; text-align: left; }
 .view-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
 .view-controls label { display: flex; align-items: center; gap: 7px; margin: 0; }
 .view-controls input[type=range] { width: 118px; }
@@ -97,8 +96,7 @@ details[open] > summary { margin-bottom: 10px; }
 .fill-legend span { display: flex; align-items: center; gap: 5px; }
 .swatch { width: 12px; height: 12px; border: 1px solid #596c47; border-radius: 2px; }
 .swatch.whole { background: #d2dfbb; }
-.swatch.trimmed { background: #e6d0a5; }
-#module-fields, #manual-fields, #module-fields > label { margin-top: 8px; }
+#module-fields > label { margin-top: 8px; }
 .guide-drawings { display: grid; gap: 8px; align-content: start; }
 .svg-dim { fill: #273732; font: 600 11px system-ui, sans-serif; }
 .svg-label { fill: #3d5348; font: 700 9px system-ui, sans-serif; letter-spacing: 1.15px; }

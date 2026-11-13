@@ -44,25 +44,25 @@
   }
 
   function absorption(p, data) {
-    const { tiles, layerDepths, sheetDepth } = data.absorption;
+    const { tiles, layerDepths } = data.absorption;
     const scale = Math.min(282 / p.width, 205 / p.height);
     const left = 180 - p.width * scale / 2;
     const top = 140 - p.height * scale / 2;
-    const tileShapes = tiles.map(({ x, y, width, height, trimmed }, index) => {
+    const tileShapes = tiles.map(({ x, y, width, height }, index) => {
       const px = left + (p.thickness + x) * scale;
       const py = top + (p.thickness + y) * scale;
       const w = width * scale, h = height * scale;
       const dimensions = `${fmt(width)} × ${fmt(height)} mm`;
       const label = w >= 62 && h >= 24 ? dimensions : w >= 21 && h >= 18 ? index + 1 : "";
       return `<g><title>Lastra ${index + 1} · ${dimensions}</title>
-        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${trimmed ? "#e6d0a5" : "#d2dfbb"}" stroke="#596c47" stroke-width=".85"/>
+        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="#d2dfbb" stroke="#596c47" stroke-width=".85"/>
         ${label ? `<text x="${px + w / 2}" y="${py + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${label}</text>` : ""}</g>`;
     }).join("");
     const stackScale = 180 / p.depth;
     let stackY = 50;
     const stack = layerDepths.map(depth => {
       const h = depth * stackScale;
-      const layer = `<rect x="369" y="${stackY}" width="83" height="${h}" fill="${depth < sheetDepth ? "#e6d0a5" : "#d2dfbb"}" stroke="#596c47" stroke-width=".85"/>
+      const layer = `<rect x="369" y="${stackY}" width="83" height="${h}" fill="#d2dfbb" stroke="#596c47" stroke-width=".85"/>
         ${h >= 16 ? `<text x="410.5" y="${stackY + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${fmt(depth)} mm</text>` : ""}`;
       stackY += h;
       return layer;
@@ -103,7 +103,6 @@
     const cloth = ["#e9e7df","#d5d1c5","#d5d0c4","#c8c3b7","#f7f4e9","#c6c0b2"];
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
     const core = ["#c6d5aa","#b7c69a","#aab98f","#bac8a0","#dbe7c2","#a7b794"];
-    const trimmedCore = ["#e4c894","#d7b985","#c7ab7a","#d1b37e","#f0d9ad","#c4a672"];
     const vert = p.join === "vertical";
     if (exploded || moduleControls.length) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
@@ -111,15 +110,14 @@
       add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood);
       add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood);
       const separation = Math.max(w,h) * .13;
-      const { tiles, layerDepths, sheetDepth } = data.absorption;
+      const { tiles, layerDepths } = data.absorption;
       const separated = tiles.length * layerDepths.length <= 180;
       const depths = exploded && separated ? layerDepths : [d];
       let z = exploded ? -separation * .45 : d;
       for (const layerDepth of depths) {
         z -= layerDepth + (exploded ? separation / depths.length : 0);
         for (const tile of tiles) {
-          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,
-            tile.trimmed || (separated && layerDepth < sheetDepth) ? trimmedCore : core);
+          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,core);
         }
       }
       if (exploded) add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);

@@ -2,21 +2,20 @@
   "use strict";
 
   const types = {
-    parete: { label: "Parete", support: "Set staffa a parete", dimensions: [1200, 1200, 100], supports: 2, screws: 2 },
-    autoportante: { label: "Autoportante", support: "Piede in legno", dimensions: [1200, 1800, 100], supports: 2, screws: 2 },
-    cloud: { label: "Cloud", support: "Set sospensione", dimensions: [1200, 1200, 100], supports: 4, screws: 0 },
+    parete: { label: "Parete", support: "Set staffa a parete", supports: 2, screws: 2 },
+    autoportante: { label: "Autoportante", support: "Piede in legno", supports: 2, screws: 2 },
+    cloud: { label: "Cloud", support: "Set sospensione", supports: 4, screws: 0 },
   };
 
   const defaultStock = { board: 2400, kerf: 3, roll: 1600, waste: 8, rotate: true, sheetWidth: 600, sheetHeight: 1200, sheetDepth: 50 };
 
   function panel(type = "parete") {
     const spec = types[type];
-    const [width, height, depth] = spec.dimensions;
     return {
-      type, width, height, depth, quantity: 1, thickness: 18, join: "vertical",
+      type, quantity: 1, thickness: 20, join: "vertical",
       wrap: 45, back: false, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
-      sizing: "modules", columns: 1, rows: 1, stack: 1, orientation: "upright",
+      columns: 1, rows: 1, stack: 1, orientation: "upright",
     };
   }
 
@@ -113,7 +112,6 @@
   }
 
   function panelDimensions(p, stock) {
-    if (p.sizing !== "modules") return p;
     const rotated = p.orientation === "sideways";
     return {
       ...p,
@@ -123,36 +121,60 @@
     };
   }
 
-  function absorptionLayout(p, innerWidth, innerHeight, stock) {
+  function restorePanel(saved, stock) {
+    const { sizing, width, height, depth, ...fields } = saved;
+    const defaults = panel(saved.type);
+    const p = { ...defaults, ...fields };
+    if (sizing === "modules" || width == null || height == null || depth == null) return p;
+
     const { sheetWidth, sheetHeight, sheetDepth } = stock;
-    const count = (w, h) => Math.ceil(innerWidth / w) * Math.ceil(innerHeight / h);
-    const rotated = p.sizing === "modules" ? p.orientation === "sideways"
-      : count(sheetHeight, sheetWidth) < count(sheetWidth, sheetHeight);
+    const nearest = value => Math.max(1, Math.min(12, Math.round(value)));
+    const starterHeight = p.type === "autoportante" ? 1800 : 1200;
+    if (p.thickness === 18 && width === 1200 && height === starterHeight && depth === 100) {
+      p.thickness = defaults.thickness;
+    }
+    p.stack = nearest(depth / sheetDepth);
+    const feet = p.type === "autoportante" && p.supports;
+    if (feet) {
+      const maxStack = Math.floor((p.footLength - p.wallGap - 1) / sheetDepth);
+      p.stack = Math.min(p.stack, Math.max(1, maxStack));
+    }
+    const fit = orientation => {
+      const sideways = orientation === "sideways";
+      const stepWidth = sideways ? sheetHeight : sheetWidth;
+      const stepHeight = sideways ? sheetWidth : sheetHeight;
+      const minWidth = feet ? p.supports * p.footWidth : 0;
+      const minColumns = Math.min(12, Math.ceil((minWidth - 2 * p.thickness) / stepWidth));
+      const columns = Math.max(minColumns, nearest((width - 2 * p.thickness) / stepWidth));
+      const rows = nearest((height - 2 * p.thickness) / stepHeight);
+      const dimensions = panelDimensions({ ...p, orientation, columns, rows }, stock);
+      return { orientation, columns, rows, error: Math.hypot(dimensions.width - width, dimensions.height - height) };
+    };
+    const current = fit(p.orientation);
+    const alternative = fit(p.orientation === "sideways" ? "upright" : "sideways");
+    const { orientation, columns, rows } = alternative.error < current.error ? alternative : current;
+    return { ...p, orientation, columns, rows };
+  }
+
+  function absorptionLayout(p, stock) {
+    const { sheetWidth, sheetHeight, sheetDepth } = stock;
+    const rotated = p.orientation === "sideways";
     const stepWidth = rotated ? sheetHeight : sheetWidth;
     const stepHeight = rotated ? sheetWidth : sheetHeight;
     const tiles = [];
-    const sizes = new Map();
-    for (let y = 0; y < innerHeight; y += stepHeight) {
-      for (let x = 0; x < innerWidth; x += stepWidth) {
-        const width = Math.min(stepWidth, innerWidth - x);
-        const height = Math.min(stepHeight, innerHeight - y);
-        const trimmed = width !== stepWidth || height !== stepHeight;
-        const size = `${width} × ${height}`;
-        if (!sizes.has(size)) sizes.set(size, { width, height, trimmed, count: 0 });
-        sizes.get(size).count++;
-        tiles.push({ x, y, width, height, trimmed });
+    for (let row = 0; row < p.rows; row++) {
+      for (let column = 0; column < p.columns; column++) {
+        tiles.push({ x: column * stepWidth, y: row * stepHeight, width: stepWidth, height: stepHeight });
       }
     }
-    const layerDepths = Array.from({ length: Math.ceil(p.depth / sheetDepth) }, (_, i) =>
-      Math.min(sheetDepth, p.depth - i * sheetDepth));
-    return { tiles, sizes: [...sizes.values()], layerDepths, sheetDepth };
+    return { tiles, layerDepths: Array(p.stack).fill(sheetDepth) };
   }
 
   function summarize(panels, stock) {
     const entries = panels.map(config => {
       const p = panelDimensions(config, stock);
       const data = derive(p);
-      const absorption = absorptionLayout(p, data.innerWidth, data.innerHeight, stock);
+      const absorption = absorptionLayout(p, stock);
       const perLayer = absorption.tiles.length;
       const layers = absorption.layerDepths.length;
       return { p, data: { ...data, absorption, perLayer, layers, sheets: perLayer * layers } };
@@ -172,7 +194,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, panelDimensions, derive, summarize };
+  const api = { types, defaultStock, panel, restorePanel, panelDimensions, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);
