@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
+  <title>Configuratore pannelli acustici</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="calcoli.js" defer></script>
+  <script src="disegni.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-inner">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">◫</span> Pannelli acustici</div>
+      <nav aria-label="Vai a">
+        <a href="#configura">Configurazione</a>
+        <a href="#distinta">Distinta</a>
+        <a href="#costruzione">Costruzione</a>
+      </nav>
+      <button type="button" id="print" class="button">Stampa / PDF</button>
+    </div>
+  </header>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Configuratore pannelli</h1>
+        <p>Dalle misure finali alla distinta e ai disegni di costruzione.</p>
+      </div>
+      <label class="project-label">Nome progetto
+        <input type="text" id="project" maxlength="100" placeholder="Es. Marco Studio">
+      </label>
+    </div>
+    <div class="print-title" id="print-title"></div>
+    <section id="configura" class="workspace" aria-label="Configurazione pannelli">
+      <section class="card editor">
+        <div class="card-head">
+          <h2>Pannelli</h2>
+          <button type="button" class="button primary" id="add">+ Aggiungi</button>
+        </div>
+        <div id="panel-list" class="panel-list" aria-label="Configurazioni nel progetto"></div>
+        <form id="panel-form">
+          <fieldset>
+            <legend>Tipologia</legend>
+            <div class="segments" id="types"></div>
+          </fieldset>
+          <div class="grid two name-grid">
+            <label>Nome gruppo<input data-panel="name" maxlength="100"></label>
+            <label>Quantità<input type="number" data-panel="quantity" min="1" max="200" step="1"></label>
+          </div>
+          <fieldset>
+            <legend>Dimensioni esterne <span class="unit">mm</span></legend>
+            <div class="grid three">
+              <label>Larghezza<input type="number" data-panel="width" min="100" max="4000" step="1"></label>
+              <label>Altezza<input type="number" data-panel="height" min="100" max="4000" step="1"></label>
+              <label>Profondità<input type="number" data-panel="depth" min="25" max="400" step="1"></label>
+            </div>
+            <p class="hint" id="dimension-hint" hidden>Per la cloud, l’altezza è il secondo lato in pianta.</p>
+          </fieldset>
+          <details open>
+            <summary>Telaio e rivestimento</summary>
+            <div class="grid two">
+              <label>Spessore legno (mm)<input type="number" data-panel="thickness" min="8" max="100" step="1"></label>
+              <label>Risvolto posteriore (mm)<input type="number" data-panel="wrap" min="0" max="250" step="1"></label>
+              <label>Giunto del telaio<select data-panel="join"><option value="vertical">Montanti interi</option><option value="horizontal">Traverse intere</option></select></label>
+              <label>Viti per angolo<input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
+            </div>
+            <label class="check"><input type="checkbox" data-panel="back"> Includi tessuto sul retro</label>
+          </details>
+          <details>
+            <summary>Supporti e montaggio</summary>
+            <div class="grid two">
+              <label>Supporti per pannello<input type="number" data-panel="supports" min="0" max="24" step="1"></label>
+              <label>Viti extra per supporto<input type="number" data-panel="supportScrews" min="0" max="24" step="1"></label>
+            </div>
+            <div id="feet">
+              <div class="grid three">
+                <label>Lung. piede (mm)<input type="number" data-panel="footLength" min="50" max="1000" step="1"></label>
+                <label>Larg. piede (mm)<input type="number" data-panel="footWidth" min="25" max="500" step="1"></label>
+                <label>Spessore (mm)<input type="number" data-panel="footThickness" min="8" max="100" step="1"></label>
+              </div>
+              <label>Distacco da parete (mm)<input type="number" data-panel="wallGap" min="0" max="800" step="1"></label>
+            </div>
+          </details>
+          <div class="editor-actions">
+            <button type="button" class="button" id="duplicate">Duplica</button>
+            <button type="button" class="button quiet" id="remove">Rimuovi</button>
+          </div>
+        </form>
+      </section>
+      <section class="card viewer">
+        <div class="card-head">
+          <h2 id="preview-title">Anteprima pannello</h2>
+          <div class="segments view-tabs" aria-label="Vista pannello">
+            <button type="button" data-view="3d" aria-pressed="true">3D</button>
+            <button type="button" data-view="technical" aria-pressed="false">Quote</button>
+          </div>
+        </div>
+        <div class="canvas" id="preview"></div>
+        <div class="view-controls" id="view-controls">
+          <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
+          <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
+        </div>
+        <div class="preview-footer" id="preview-footer"></div>
+      </section>
+    </section>
+    <p class="error" role="status" id="error" hidden></p>
+    <div class="results" id="results">
+      <section id="distinta" class="section">
+        <div class="section-head">
+          <div><h2>Distinta materiali</h2><p id="summary"></p></div>
+          <button type="button" class="button primary" id="csv">Scarica CSV</button>
+        </div>
+        <details class="card stock">
+          <summary>Formati di acquisto</summary>
+          <div class="grid four">
+            <label>Lunghezza tavole (mm)<input type="number" data-stock="board" min="100" max="8000" step="1"></label>
+            <label>Taglio lama (mm)<input type="number" data-stock="kerf" min="0" max="15" step="1"></label>
+            <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
+            <label>Margine stoffa (%)<input type="number" data-stock="waste" min="0" max="100" step="1"></label>
+            <label>Larghezza lastra (mm)<input type="number" data-stock="sheetWidth" min="100" max="4000" step="1"></label>
+            <label>Lunghezza lastra (mm)<input type="number" data-stock="sheetHeight" min="100" max="4000" step="1"></label>
+            <label>Spessore lastra (mm)<input type="number" data-stock="sheetDepth" min="5" max="400" step="1"></label>
+          </div>
+          <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
+        </details>
+        <div class="totals" id="totals"></div>
+        <div class="card table-card" id="purchase"></div>
+        <div class="card table-card" id="cuts"></div>
+        <details class="card stock" id="cut-plan"></details>
+      </section>
+      <section id="costruzione" class="section">
+        <div class="section-head"><div><h2>Schede di costruzione</h2><p>Quote in millimetri per ciascun gruppo.</p></div></div>
+        <div id="guides"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
