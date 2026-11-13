@@ -59,14 +59,10 @@
         length: carriers[0].length, width: p.braceWidth, thickness: t, count: carriers.length,
       });
     }
-    const fabric = [
-      { name: "Fronte e bordi", width: w + 2 * (d + p.wrap), height: h + 2 * (d + p.wrap) },
-      { name: "Retro", width: w, height: h },
-    ];
     const supportPoints = mountingPoints(p);
     const holes = screwHoles(p, supportPoints);
     return {
-      cuts, fabric, innerWidth, innerHeight,
+      cuts, innerWidth, innerHeight,
       area: w * h / 1e6,
       holes, supportPoints,
       frameScrews: holes.filter(hole => hole.kind === "Angoli").length,
@@ -161,52 +157,33 @@
   }
 
   function fabricPlan(entries, stock) {
-    const rectangles = [];
-    const pieces = [];
-    let area = 0;
-    const seam = 15;
-    const fits = (w, h) => w <= stock.roll || (stock.rotate && h <= stock.roll);
-    for (const { p, data } of entries) {
-      const cuts = [];
-      for (const cloth of data.fabric) {
-        if (fits(cloth.width, cloth.height)) {
-          cuts.push({ ...cloth, count: 1 });
-          continue;
-        }
-        const turn = stock.rotate && cloth.height < cloth.width;
-        const across = turn ? cloth.height : cloth.width;
-        const along = turn ? cloth.width : cloth.height;
-        const strips = Math.ceil((across - 2 * seam) / (stock.roll - 2 * seam));
-        for (let i = 0; i < strips; i++) {
-          const width = i === strips - 1 ? across + 2 * seam * (strips - 1) - stock.roll * i : stock.roll;
-          cuts.push({ name: `${cloth.name} · telo ${i + 1}/${strips}`, width, height: along, count: 1, sewn: true });
-        }
-      }
-      pieces.push(cuts);
-      for (const cloth of cuts) {
-        area += cloth.width * cloth.height * p.quantity / 1e6;
-        for (let i = 0; i < p.quantity; i++) rectangles.push(cloth);
-      }
-    }
+    const orientations = entries.map(({ p }) => {
+      const { width, height, depth, wrap } = p;
+      // Each end closes with two opposing flaps that reach past the midpoint.
+      const endAllowance = depth + 2 * wrap;
+      const cuts = [
+        { across: width + endAllowance, along: 2 * (height + depth) + wrap, wrapAxis: "altezza" },
+        { across: 2 * (width + depth) + wrap, along: height + endAllowance, wrapAxis: "larghezza" },
+      ];
+      return stock.rotate ? [...cuts, ...cuts.map(cut => ({ ...cut, across: cut.along, along: cut.across }))] : cuts;
+    });
+    const roll = Math.max(stock.roll, ...orientations.map(cuts => Math.min(...cuts.map(cut => cut.across))));
+    const pieces = orientations.map(cuts => cuts.filter(cut => cut.across <= roll)
+      .sort((a, b) => a.along - b.along || a.across - b.across)[0]);
+    const rectangles = entries.flatMap(({ p }, i) => Array(p.quantity).fill(pieces[i]));
+    const area = rectangles.reduce((sum, cut) => sum + cut.across * cut.along, 0) / 1e6;
     const rows = [];
-    for (const cloth of rectangles.sort((a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height))) {
-      const options = [{ across: cloth.width, along: cloth.height }];
-      if (stock.rotate && !cloth.sewn && cloth.width !== cloth.height) options.push({ across: cloth.height, along: cloth.width });
-      const valid = options.filter(o => o.across <= stock.roll);
-      const candidates = valid.flatMap(option => [
-        ...rows.filter(row => row.left >= option.across).map(row => ({ option, row, extra: Math.max(0, option.along - row.length) })),
-        { option, row: null, extra: option.along },
-      ]);
-      candidates.sort((a, b) => a.extra - b.extra || a.option.across - b.option.across);
-      const { option, row } = candidates[0];
-      const target = row || { left: stock.roll, length: 0, cuts: [] };
-      if (!row) rows.push(target);
-      target.left -= option.across;
-      target.length = Math.max(target.length, option.along);
-      target.cuts.push(option);
+    for (const cut of rectangles.sort((a, b) => b.along - a.along || b.across - a.across)) {
+      let row = rows.find(row => row.left >= cut.across);
+      if (!row) {
+        row = { left: roll, length: cut.along, cuts: [] };
+        rows.push(row);
+      }
+      row.left -= cut.across;
+      row.cuts.push(cut);
     }
     const length = rows.reduce((sum, row) => sum + row.length, 0);
-    return { area, rows, pieces, seam, length, purchase: Math.ceil(length * (1 + stock.waste / 100) / 10) / 100 };
+    return { area, rows, pieces, roll, length, purchase: Math.ceil(length * (100 + stock.waste) / 1000) / 100 };
   }
 
   function panelDimensions(p, stock) {

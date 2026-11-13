@@ -124,6 +124,13 @@ details[open] > summary { margin-bottom: 10px; }
 .svg-label { fill: #375774; font: 700 9px system-ui, sans-serif; letter-spacing: 1.15px; }
 .alerts { position: sticky; top: 0; z-index: 10; border: 1px solid #d5a197; border-radius: 8px; color: #7d322a; background: #fcece8; padding: 9px 12px; margin-bottom: 10px; max-height: 26vh; overflow: auto; font-size: .84rem; }
 .touch-controls { display: none; }
+.exploding .touch-controls:not([hidden]) { display: grid; }
+.touch-controls { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 6px; margin-top: 9px; }
+.touch-controls > div { border: 1px solid var(--line); border-radius: 8px; padding: 4px; text-align: center; }
+.touch-controls span { font-size: .73rem; font-weight: 700; }
+.touch-controls > div > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.touch-controls button { min-height: 44px; border-radius: 5px; }
+.touch-controls button[data-change="1"] { color: white; background: var(--accent); }
 .drilling { margin-top: 14px; }
 .drill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 8px; margin: 9px 0; }
 .drill-face { border: 1px solid var(--line); border-radius: 9px; padding: 8px; overflow: auto; }
@@ -169,12 +176,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .viewer .view-tabs { flex-wrap: nowrap; }
   .canvas { min-height: 0; }
   .canvas svg { max-height: 365px; }
-  .touch-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 6px; margin-top: 9px; }
-  .touch-controls > div { border: 1px solid var(--line); border-radius: 8px; padding: 4px; text-align: center; }
-  .touch-controls span { font-size: .73rem; font-weight: 700; }
-  .touch-controls > div > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .touch-controls button { min-height: 44px; border-radius: 5px; }
-  .touch-controls button[data-change="1"] { color: white; background: var(--accent); }
+  .touch-controls:not([hidden]) { display: grid; }
   .button, .stepper button, .segments button { min-height: 44px; }
   .row-quantity { grid-template-columns: 42px minmax(19px, auto) 42px; }
   .row-quantity button { min-height: 44px; }

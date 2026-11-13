@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=16">
-  <script src="calcoli.js?v=16" defer></script>
-  <script src="disegni.js?v=16" defer></script>
-  <script src="app.js?v=15" defer></script>
+  <link rel="stylesheet" href="style.css?v=17">
+  <script src="calcoli.js?v=17" defer></script>
+  <script src="disegni.js?v=17" defer></script>
+  <script src="app.js?v=17" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -71,7 +71,7 @@
             <summary>Telaio e rivestimento</summary>
             <div class="grid two">
               <label>Spessore legno (mm)<input type="number" data-panel="thickness" min="8" max="100" step="1"></label>
-              <label>Risvolto posteriore (mm)<input type="number" data-panel="wrap" min="0" max="250" step="1"></label>
+              <label>Risvolto stoffa (mm)<input type="number" data-panel="wrap" min="0" max="250" step="1"></label>
               <label>Giunto del telaio<select data-panel="join"><option value="vertical">Montanti interi</option><option value="horizontal">Traverse intere</option></select></label>
               <label>Viti per angolo<input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
             </div>
@@ -117,7 +117,7 @@
           </div>
         </div>
         <div class="view-controls" id="rotation-controls">
-          <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
+          <label>Rotazione a 360° <input type="range" id="rotation" min="0" max="360" value="24"></label>
           <label>Vista esplosa <input type="range" id="exploded" min="0" max="100" value="0"></label>
           <button type="button" class="button" id="reset-zoom" hidden>Ripristina zoom</button>
           <label class="check" id="preview-feet" hidden><input type="checkbox" data-panel="feetEnabled"> Piedi in legno</label>
@@ -148,7 +148,7 @@
             <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
           </div>
           <p class="hint">Se un taglio supera la lunghezza base, la distinta propone un formato più lungo per quella sezione.</p>
-          <p class="hint">Il fabbisogno di stoffa include fronte, bordi e retro, con il 10% in più.</p>
+          <p class="hint">Un telo per pannello, da ripiegare su fronte, bordi e retro senza cuciture. Il metraggio include lo scarto impostato.</p>
           <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
         </details>
         <div class="totals" id="totals"></div>

@@ -115,7 +115,7 @@
 
   function perspective(p, data, rotation, explosion, moduleControls = [], selectedTile = null, compact = false) {
     const cloud = p.type === "cloud";
-    const a = rotation * Math.PI / 180;
+    const a = (rotation % 360) * Math.PI / 180;
     const tilt = cloud ? .69 : .22;
     const points = [];
     const { width: w, height: h, depth: d, thickness: t } = p;
@@ -126,35 +126,48 @@
       const back = -px*Math.sin(a)+z0*Math.cos(a);
       return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
     }
-    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null) {
+    function add(x, y, z, width, height, depth, colors, tile = null, fan = 0) {
       const vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
-        .map(([i,j,k]) => project(x+i*width,y+j*height,z+k*depth));
+        .map(([i,j,k]) => {
+          const vertex = project(x+i*width,y+j*height,z+k*depth);
+          return { ...vertex, x: vertex.x + fan };
+        });
       const faces = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
       for (const [i, face] of faces.entries()) {
         const v = face.map(k => vertices[k]);
         const cross = (v[1].x-v[0].x)*(v[2].y-v[1].y)-(v[1].y-v[0].y)*(v[2].x-v[1].x);
-        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross });
+        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], tile, area: cross });
       }
     }
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
     const core = ["#9fbdd5","#8ba9c0","#7697b1","#8babc4","#bad2e5","#7599b4"];
     const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
-    const separation = Math.max(w,h) * .16 * explosion;
-    const frameGap = separation * .2;
-    add(-frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
-    add(w-t+frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
-    add(vert ? t : 0,-frameGap,0,vert ? w-2*t : w,t,d,wood,1);
-    add(vert ? t : 0,h-t+frameGap,0,vert ? w-2*t : w,t,d,wood,1);
-    const { parts, layerDepths } = data.absorption;
-    const separated = parts.flat().length * layerDepths.length <= 180;
-    const depths = explosion && separated ? layerDepths : [p.fillDepth];
+    const separation = Math.min(Math.max(w, h) * .48, 1450) * explosion;
+    const frameGap = separation * .55;
+    const footGap = frameGap + separation * .22;
+    add(-frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
+    add(w-t+frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
+    add(vert ? t : 0,-frameGap,0,vert ? w-2*t : w,t,d,wood);
+    add(vert ? t : 0,h-t+frameGap,0,vert ? w-2*t : w,t,d,wood);
+    const { parts, tiles, layerDepths } = data.absorption;
+    const depths = explosion ? layerDepths : [p.fillDepth];
+    const visibleWidth = w * Math.abs(Math.cos(a)) + (cloud ? h : d) * Math.abs(Math.sin(a));
+    const projectedFront = project(0, 0, -1).x - project(0, 0, 0).x;
+    // Fan out in the view plane so layers remain distinguishable head-on.
+    const layerSpread = Math.max(240, visibleWidth) / Math.sqrt(Math.max(1, depths.length - 1));
     let z = p.fillDepth;
-    for (const layerDepth of depths) {
-      z -= layerDepth + separation / depths.length;
+    for (const [layer, layerDepth] of depths.entries()) {
+      z -= layerDepth;
+      const frontGap = separation * (.8 + .95 * (depths.length - 1 - layer) / Math.max(1, depths.length - 1));
+      const fan = -explosion * (visibleWidth * 1.12 + layerSpread * (depths.length - 1 - layer))
+        - frameGap * Math.abs(Math.cos(a)) - Math.max(0, projectedFront * frontGap);
       parts.forEach((pieces, index) => {
-        for (const tile of pieces) {
-          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
+        const tile = tiles[index];
+        const dx = separation * .65 * ((t + tile.x + tile.width / 2) / w - .5);
+        const dy = separation * .65 * ((t + tile.y + tile.height / 2) / h - .5);
+        for (const part of pieces) {
+          add(t + part.x + dx,t + part.y + dy,z - frontGap,part.width,part.height,layerDepth,index === selectedTile ? highlighted : core,index,fan);
         }
       });
     }
@@ -164,11 +177,13 @@
       const horizontal = piece.axis === "x";
       const x = t + (horizontal ? piece.start : piece.line - t / 2);
       const y = t + (horizontal ? piece.line - t / 2 : piece.start);
-      add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement,1);
+      const dx = horizontal ? 0 : separation * .25 * (x / w - .5);
+      const dy = horizontal ? separation * .25 * (y / h - .5) : 0;
+      add(x + dx,y + dy,separation * (piece.level ? .7 : .42),horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement);
     }
     if (p.type === "autoportante") {
       for (const foot of data.supportPoints) {
-        add(foot.left,h+frameGap+separation*.12,foot.front,p.footWidth,p.footThickness,p.footLength,wood,1);
+        add(foot.left,h+footGap,foot.front,p.footWidth,p.footThickness,p.footLength,wood);
       }
     }
     const screwLength = Math.min(55, t + 25);
@@ -183,7 +198,7 @@
         Retro: [[u,v,d], [0,0,1]],
       };
       const [origin, direction] = frame
-        ? [[frame.u,h+frameGap+separation*.12+p.footThickness,frame.v], [0,1,0]]
+        ? [[frame.u,h+footGap+p.footThickness,frame.v], [0,1,0]]
         : placements[face];
       const at = distance => project(...origin.map((coord, i) => coord + distance * direction[i]));
       const base = at(0);
@@ -191,8 +206,13 @@
       return [{ hole, base, tip: at(explosion ? screwGap : 0), head: at(explosion ? screwGap + screwLength : 0) }];
     });
     const all = [...points.flatMap(face => face.v), ...screwPositions.map(screw => screw.head)];
-    const left = Math.min(...all.map(v=>v.x)), right = Math.max(...all.map(v=>v.x));
-    const top = Math.min(...all.map(v=>v.y)), bottom = Math.max(...all.map(v=>v.y));
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const vertex of all) {
+      left = Math.min(left, vertex.x);
+      right = Math.max(right, vertex.x);
+      top = Math.min(top, vertex.y);
+      bottom = Math.max(bottom, vertex.y);
+    }
     const interactive = moduleControls.length > 0;
     const scale = Math.min((interactive && !compact ? 245 : 423)/(right-left),(interactive && !compact ? 168 : 282)/(bottom-top));
     const screen = ({x,y}) => [
@@ -207,7 +227,7 @@
         focusable.set(face.tile, face);
       }
     }
-    const faces = points.sort((a,b)=>a.layer-b.layer || b.depth-a.depth).map(face => {
+    const faces = points.map(face => {
       const vertices = face.v.map(v=>screen(v).map(n=>n.toFixed(2)).join(","));
       let action = "";
       if (face.tile !== null) {
@@ -216,24 +236,26 @@
           const { width, height } = data.absorption.tiles[face.tile];
           action += ` tabindex="0" role="button" aria-label="Lastra ${face.tile + 1}, ${width / 10} × ${height / 10} cm" aria-pressed="${face.tile === selectedTile}"`;
         }
-      } else if (face.layer) {
+      } else {
         action = ' pointer-events="none"';
       }
-      return `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
-    }).join("");
+      return { depth: face.depth, markup: `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>` };
+    });
     const screws = screwPositions.map(({ hole, base, tip, head }) => {
       const [hx, hy] = screen(head);
       const [tx, ty] = screen(tip);
       const [ox, oy] = screen(base);
       const radius = Math.max(1.6, Math.min(3.4, scale * 9));
-      return `<g class="model-screw" pointer-events="none">
+      const markup = `<g class="model-screw" pointer-events="none">
         <title>${hole.id ?? hole.kind} · ${hole.face}</title>
         ${explosion ? `<path d="M${ox} ${oy}L${tx} ${ty}" stroke="#55748b" stroke-dasharray="2 3"/>
         <path d="M${tx} ${ty}L${hx} ${hy}" stroke="#334756" stroke-width="${radius}" stroke-linecap="round"/>` : ""}
         <circle cx="${hx}" cy="${hy}" r="${radius}" fill="#536675" stroke="#253743" stroke-width=".7"/>
         <path d="M${hx-radius*.48} ${hy}h${radius*.96}m${-radius*.48} ${-radius*.48}v${radius*.96}" stroke="#dbe6ef" stroke-width=".65"/>
       </g>`;
-    }).join("");
+      return { depth: head.z - .01, markup };
+    });
+    const geometry = [...faces, ...screws].sort((a, b) => b.depth - a.depth).map(item => item.markup).join("");
     const handles = (compact ? [] : moduleControls).map(({axis, label, value, canAdd, canRemove, step}) => {
       const positions = {
         top: { anchor: [w/2,0,0], x: 203, y: 7, joint: [260,65] },
@@ -258,7 +280,7 @@
         </foreignObject>`;
     }).join("");
     return `<svg viewBox="0 0 520 338" role="${interactive ? "group" : "img"}" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
-      <g class="model-geometry">${faces}${screws}</g>${handles}
+      <g class="model-geometry">${geometry}</g>${handles}
     </svg>`;
   }
 

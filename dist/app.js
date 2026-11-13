@@ -148,6 +148,8 @@
       axis: "stack", label: "Strati", step: f(sheetDepth / 10), value: p.stack, canRemove: p.stack > 1,
       canAdd: fitsFabricWidth(p, project.stock) && p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
     });
+    const explosion = Number(el("exploded").value) / 100;
+    const separateControls = compactPreview.matches || explosion > 0;
     const active = document.activeElement?.closest("#viewer button[data-axis]");
     const previousAxis = active?.dataset.axis;
     const previousChange = active?.dataset.change;
@@ -175,10 +177,11 @@
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
       else if (view === "technical") graphic = technical(p, details);
-      else graphic = perspective(p, details, Number(el("rotation").value), Number(el("exploded").value) / 100, controls, selectedTile, compactPreview.matches);
+      else graphic = perspective(p, details, Number(el("rotation").value), explosion, controls, selectedTile, separateControls);
     }
     el("preview").innerHTML = graphic;
     el("preview").classList.toggle("zoomable", view === "3d" && Boolean(details));
+    el("viewer").classList.toggle("exploding", view === "3d" && explosion > 0);
     renderZoom();
     el("touch-controls").hidden = view !== "3d" || !details;
     el("touch-controls").innerHTML = controls.map(({ axis, label, step, canAdd, canRemove }) =>
@@ -191,7 +194,7 @@
     el("fabric-limit").textContent = `Lato corto del telaio ≤ ${f(project.stock.roll / 10)} cm${blockedEdge ? " · alcune aggiunte superano il limite" : ""}.`;
     if (previousAxis) {
       const selector = `button[data-axis="${previousAxis}"]`;
-      const controlsContainer = el(compactPreview.matches ? "touch-controls" : "preview");
+      const controlsContainer = el(separateControls ? "touch-controls" : "preview");
       const next = controlsContainer.querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
         ?? controlsContainer.querySelector(`${selector}:enabled`);
       next?.focus({ preventScroll: true });
@@ -221,11 +224,13 @@
     const { stock } = project;
     const oversized = entries.find(({ p }) => !fitsFabricWidth(p, stock));
     showAlerts(oversized ? fabricLimitMessage(oversized.p) + " Riduci il pannello o aggiorna la larghezza del rotolo." : "");
+    const widerRoll = fabric.roll > stock.roll;
+    const rollLabel = widerRoll ? `Rotolo utile da almeno ${f(fabric.roll)} mm` : `Rotolo utile ${f(fabric.roll)} mm`;
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
     el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
     const stats = [
       ["Legno", `${f(woodTotal)} tavole`, "Per sezioni distinte"],
-      ["Stoffa", `${f(fabric.purchase)} m`, "Fronte, bordi e retro · +10%"],
+      ["Stoffa", `${f(fabric.purchase)} m`, widerRoll ? rollLabel : `Telo unico per pannello · +${f(stock.waste)}%`],
       ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Telaio, rinforzi e supporti"],
       ["Assorbente", `${f(sheets)} lastre`, "Stima per strati"],
     ];
@@ -237,7 +242,7 @@
         `${f(bars.length)} pz`,
         `${f(net / 1000)} m netti${boardLength > stock.board ? ` · formato proposto per tagli fino a ${f(pieces[0])} mm` : ""}`,
       ]),
-      ["Stoffa", `Rotolo utile ${f(stock.roll)} mm`, `${f(fabric.purchase)} m lineari`, `${f(fabric.area)} m² di tagli · margine ${f(stock.waste)}%`],
+      ["Stoffa", rollLabel, `${f(fabric.purchase)} m lineari`, `Un telo per pannello · ${f(fabric.area)} m² · scarto ${f(stock.waste)}%${widerRoll ? ` · il rotolo impostato da ${f(stock.roll)} mm è troppo stretto` : ""}`],
       ["Assorbente", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)} mm`, `${f(sheets)} lastre`, "Lastre intere, conteggiate per strato"],
       ["Viti telaio", "Totale angoli", `${f(frameScrews)} pz`, "Misura da abbinare al giunto e al legno"],
       ...(braceScrews ? [["Viti rinforzi", "4 per rinforzo o corrente", `${f(braceScrews)} pz`, "Due per estremità, dall’esterno"]] : []),
@@ -248,7 +253,7 @@
     ];
     const cuts = entries.flatMap(({ p, data: details }) => [
       ...details.cuts.map(c => [group(p), c.name, `${f(c.length)} × ${f(c.width)} × ${f(c.thickness)}`, f(c.count), f(c.count * p.quantity)]),
-      ...details.fabric.map(c => [group(p), `Stoffa · ${c.name}`, `${f(c.width)} × ${f(c.height)}`, "1", f(p.quantity)]),
+      [group(p), "Stoffa · telo unico", `${f(details.fabric.across)} × ${f(details.fabric.along)}`, "1", f(p.quantity)],
       [group(p), "Assorbente · lastra intera", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)}`,
         f(details.sheets), f(details.sheets * p.quantity)],
       ...details.absorption.parts.flatMap((parts, index) => {
@@ -270,7 +275,7 @@
     ]);
     el("cut-plan").innerHTML = `<summary>Piano di taglio per tavole e rotolo</summary>`
       + table("Tavole", ["Sezione / tavola", "Formato utile", "Tagli (mm)", "Residuo"], plan, `Lama da ${f(stock.kerf)} mm. Rifilatura delle estremità da sottrarre al formato utile.`)
-      + table("Fasce sul rotolo", ["Fascia", "Tagli trasversale × lungo (mm)", "Lunghezza fascia"], rolls);
+      + table("Fasce sul rotolo", ["Fascia", "Tagli trasversale × lungo (mm)", "Lunghezza fascia"], rolls, rollLabel);
     csvRows = [["Progetto", project.name || "Pannelli acustici"], [], purchaseHead, ...purchase, [], cutHead, ...cuts,
       [], ["Piano tavole", "Formato utile", "Tagli (mm)", "Residuo"], ...plan, [], ["Piano rotolo", "Tagli (mm)", "Lunghezza fascia"], ...rolls];
     el("guides").innerHTML = entries.map(({ p, data: details }) => guide(p, details)).join("");
@@ -288,7 +293,7 @@
       ["Assembla in squadra", `Tieni interi ${p.join === "vertical" ? "i montanti" : "le traverse"} e inserisci gli altri due pezzi fra loro. Controlla le diagonali e assembla con ${f(p.cornerScrews)} viti per angolo.`],
       ...(p.braces.length ? [["Monta i rinforzi nella cornice", `Usa la sezione del perimetro, ${f(p.depth)} × ${f(p.thickness)} mm, e le lunghezze in distinta. I fori sulla cornice seguono le stesse linee in profondità degli angoli.${p.carriers.length ? " Usa i correnti interni in blu per le giunzioni che terminano nel vano. Prepara gli incastri a mezzo legno dove i pezzi si sovrappongono." : ""} Rifila le lastre lungo i rinforzi secondo i tagli indicati.`]] : []),
       ["Riempi il vano", `Disponi le lastre in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.fillDepth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
-      ["Rivesti il pannello", `Usa i tagli di stoffa in distinta per coprire fronte, bordi e retro. Ripiega il tessuto sul retro con un risvolto di ${f(p.wrap)} mm.${details.fabric.some(cut => cut.sewn) ? " Unisci i teli numerati con una cucitura da 15 mm per lembo." : ""}`],
+      ["Rivesti il pannello", `Usa un telo da ${f(details.fabric.across)} × ${f(details.fabric.along)} mm. Avvolgilo nel senso della ${details.fabric.wrapAxis}, chiudi la sovrapposizione sul retro e ripiega le due estremità a pacchetto. Usa il margine di ${f(p.wrap)} mm per il risvolto.`],
       ["Prepara il montaggio", p.supports ? fixing : p.type === "autoportante"
         ? "Prevedi un appoggio o un fissaggio adeguato prima di mettere il pannello in verticale."
         : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
