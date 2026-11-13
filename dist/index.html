@@ -6,9 +6,9 @@
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
   <link rel="stylesheet" href="style.css?v=8">
-  <script src="calcoli.js?v=8" defer></script>
+  <script src="calcoli.js?v=9" defer></script>
   <script src="disegni.js?v=7" defer></script>
-  <script src="app.js?v=8" defer></script>
+  <script src="app.js?v=9" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -143,11 +143,12 @@
         <details class="card stock">
           <summary>Formati di acquisto</summary>
           <div class="grid four">
-            <label>Lunghezza tavole (mm)<input type="number" data-stock="board" min="100" max="8000" step="1"></label>
+            <label>Lunghezza base tavole (mm)<input type="number" data-stock="board" min="100" max="8000" step="1"></label>
             <label>Taglio lama (mm)<input type="number" data-stock="kerf" min="0" max="15" step="1"></label>
             <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
             <label>Margine stoffa (%)<input type="number" data-stock="waste" min="0" max="100" step="1"></label>
           </div>
+          <p class="hint">Se un taglio supera la lunghezza base, la distinta propone un formato più lungo per quella sezione.</p>
           <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
         </details>
         <div class="totals" id="totals"></div>

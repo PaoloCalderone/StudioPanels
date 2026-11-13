@@ -73,21 +73,23 @@
     const profiles = new Map();
     for (const { p, data } of entries) for (const cut of data.cuts) {
       const key = `${cut.width} × ${cut.thickness}`;
-      if (!profiles.has(key)) profiles.set(key, { key, pieces: [], bars: [], oversize: [] });
+      if (!profiles.has(key)) profiles.set(key, { key, pieces: [], bars: [] });
       const profile = profiles.get(key);
       for (let i = 0; i < cut.count * p.quantity; i++) profile.pieces.push(cut.length);
     }
     for (const profile of profiles.values()) {
       profile.pieces.sort((a, b) => b - a);
+      const longest = profile.pieces[0];
+      profile.boardLength = stock.board;
+      if (longest > stock.board) {
+        const lengths = [3000, 3600, 4000, 4800, 5000, 6000];
+        profile.boardLength = lengths.find(length => length >= longest) ?? Math.ceil(longest / 500) * 500;
+      }
       for (const length of profile.pieces) {
-        if (length > stock.board) {
-          profile.oversize.push(length);
-          continue;
-        }
         const fits = left => length === left || length + stock.kerf <= left;
         let bar = profile.bars.find(b => fits(b.left));
         if (!bar) {
-          bar = { left: stock.board, cuts: [] };
+          bar = { left: profile.boardLength, cuts: [] };
           profile.bars.push(bar);
         }
         const kerf = length === bar.left ? 0 : stock.kerf;

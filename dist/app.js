@@ -144,15 +144,12 @@
     const { count, faceArea, wood, fabric, sheets, frameScrews, braceScrews, supportScrews, supports, entries } = data;
     const { stock } = project;
     const issues = [
-      ...wood.flatMap(profile => profile.oversize.length
-        ? [`${profile.oversize.length} pezzi in sezione ${profile.key} mm superano la lunghezza delle tavole. Aumenta la misura commerciale per completare il conteggio.`] : []),
       ...(fabric.oversize.length ? [`${fabric.oversize.length} tagli di stoffa non passano nel rotolo. Serve una larghezza utile maggiore o un rivestimento a teli separati.`] : []),
     ];
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
-    const woodIncomplete = wood.some(profile => profile.oversize.length);
     el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
     const stats = [
-      ["Legno", woodIncomplete ? "Da verificare" : `${f(woodTotal)} tavole`, "Per sezioni distinte"],
+      ["Legno", `${f(woodTotal)} tavole`, "Per sezioni distinte"],
       ["Stoffa", fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m`, "Metri lineari sul rotolo"],
       ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Telaio, rinforzi e supporti"],
       ["Assorbente", `${f(sheets)} lastre`, "Stima per strati"],
@@ -160,10 +157,10 @@
     el("totals").innerHTML = stats.map(([label, value, detail]) =>
       `<div class="card stat"><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`).join("");
     const purchase = [
-      ...wood.map(({ key, bars, net, oversize }) => [
-        "Legno", `Sezione ${key} mm · tavola ${f(stock.board)} mm`,
-        oversize.length ? "Da verificare" : `${f(bars.length)} pz`,
-        `${f(net / 1000)} m netti${oversize.length ? ` · ${f(oversize.length)} tagli fuori misura` : ""}`,
+      ...wood.map(({ key, bars, net, boardLength, pieces }) => [
+        "Legno", `Sezione ${key} mm · tavola ${f(boardLength)} mm`,
+        `${f(bars.length)} pz`,
+        `${f(net / 1000)} m netti${boardLength > stock.board ? ` · formato proposto per tagli fino a ${f(pieces[0])} mm` : ""}`,
       ]),
       ["Stoffa", `Rotolo utile ${f(stock.roll)} mm`, fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m lineari`, `${f(fabric.area)} m² netti · margine ${f(stock.waste)}%`],
       ["Assorbente", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)} mm`, `${f(sheets)} lastre`, "Lastre intere, conteggiate per strato"],
@@ -186,16 +183,16 @@
       + table("Lista acquisti", purchaseHead, purchase, "I conteggi commerciali del legno e della stoffa derivano dal piano di taglio proposto.");
     el("cuts").innerHTML = table("Tagli per gruppo", cutHead, cuts);
     const plan = wood.flatMap(profile => profile.bars.map((bar, i) => [
-      `${profile.key} · ${i + 1}`, bar.cuts.map(f).join(" + "), `${f(bar.left)} mm`,
+      `${profile.key} mm · tavola ${i + 1}`, `${f(profile.boardLength)} mm`, bar.cuts.map(f).join(" + "), `${f(bar.left)} mm`,
     ]));
     const rolls = fabric.rows.map((row, i) => [
       `${i + 1}`, row.cuts.map(c => `${f(c.across)} × ${f(c.along)}`).join(" + "), `${f(row.length)} mm`,
     ]);
     el("cut-plan").innerHTML = `<summary>Piano di taglio per tavole e rotolo</summary>`
-      + table("Tavole", ["Sezione / tavola", "Lunghezze (mm)", "Residuo"], plan, `Lama da ${f(stock.kerf)} mm. Rifilatura delle estremità da sottrarre al formato utile.`)
+      + table("Tavole", ["Sezione / tavola", "Formato utile", "Tagli (mm)", "Residuo"], plan, `Lama da ${f(stock.kerf)} mm. Rifilatura delle estremità da sottrarre al formato utile.`)
       + table("Fasce sul rotolo", ["Fascia", "Tagli trasversale × lungo (mm)", "Lunghezza fascia"], rolls);
     csvRows = [["Progetto", project.name || "Pannelli acustici"], [], purchaseHead, ...purchase, [], cutHead, ...cuts,
-      [], ["Piano tavole", "Lunghezze (mm)", "Residuo"], ...plan, [], ["Piano rotolo", "Tagli (mm)", "Lunghezza fascia"], ...rolls];
+      [], ["Piano tavole", "Formato utile", "Tagli (mm)", "Residuo"], ...plan, [], ["Piano rotolo", "Tagli (mm)", "Lunghezza fascia"], ...rolls];
     el("guides").innerHTML = entries.map(({ p, data: details }) => guide(p, details)).join("");
   }
 
