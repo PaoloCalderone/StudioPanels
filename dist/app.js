@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, derive, summarize } = PanelMath;
+  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, derive, summarize } = PanelMath;
   const { technical, perspective, absorption } = PanelDraw;
   const el = id => document.getElementById(id);
   const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -30,6 +30,7 @@
   const projectName = el("project");
   let view = "3d";
   let addedOrientation = "upright";
+  let selectedTile = null;
   let data = null;
   let csvRows = [];
 
@@ -88,12 +89,21 @@
     const active = document.activeElement?.closest("#preview button[data-axis]");
     const previousAxis = active?.dataset.axis;
     const previousChange = active?.dataset.change;
-    for (const id of ["view-controls", "rotation-controls", "edit-hint", "edit-message"]) el(id).hidden = view !== "3d";
+    for (const id of ["view-controls", "rotation-controls", "edit-hint", "edit-message", "tile-controls"]) el(id).hidden = view !== "3d";
+    const tile = details?.absorption.tiles[selectedTile];
+    const rotationAvailable = tile && rotateTile(selected, project.stock, selectedTile);
+    el("rotate-tile").disabled = !rotationAvailable;
+    el("tile-selection").textContent = tile
+      ? `Lastra ${selectedTile + 1} · ${centimetres(tile.width, tile.height)}`
+      : "Seleziona una lastra nel 3D.";
+    el("tile-rotation-note").textContent = !tile ? "" : !rotationAvailable
+      ? "Qui la rotazione lascerebbe un vuoto o sovrapporrebbe le lastre."
+      : details.perLayer > 1 ? "Anche la lastra adiacente ruoterà per riempire lo stesso spazio." : "";
     let graphic = "<p>Correggi i dati per vedere l’anteprima.</p>";
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
       else if (view === "technical") graphic = technical(p, details);
-      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked, controls);
+      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked, controls, selectedTile);
     }
     el("preview").innerHTML = graphic;
     if (previousAxis) {
@@ -247,6 +257,7 @@
     const button = event.target.closest("button[data-index]");
     if (!button) return;
     project.selected = Number(button.dataset.index);
+    selectedTile = null;
     syncFields();
     refresh();
     el("panel-list").querySelector(`[data-index="${project.selected}"]`).focus();
@@ -262,6 +273,7 @@
     remove() { project.panels.splice(project.selected, 1); project.selected = Math.min(project.selected, project.panels.length - 1); },
   })) el(id).addEventListener("click", () => {
     action();
+    selectedTile = null;
     syncFields();
     refresh();
   });
@@ -280,6 +292,7 @@
       }
       field.removeAttribute("aria-invalid");
       target[property] = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
+      if (["columns", "rows", "orientation"].includes(property)) selectedTile = null;
       refresh();
     });
     field.addEventListener("blur", () => {
@@ -301,13 +314,47 @@
     draw();
   });
   el("preview").addEventListener("click", event => {
+    const tile = event.target.closest("[data-tile]");
+    if (tile) {
+      selectTile(Number(tile.dataset.tile));
+      return;
+    }
     const button = event.target.closest("button[data-axis]");
-    if (!button || button.disabled) return;
+    if (!button || button.disabled) {
+      if (selectedTile !== null) selectTile(null);
+      return;
+    }
     const p = project.panels[project.selected];
     const { axis, change } = button.dataset;
     const delta = Number(change);
     const edited = axis === "stack" ? { ...p, stack: p.stack + delta }
       : editEdge(p, project.stock, axis, delta, addedOrientation);
+    if (!edited) return;
+    try {
+      derive(panelDimensions(edited, project.stock));
+    } catch (error) {
+      el("edit-message").textContent = error.message;
+      return;
+    }
+    project.panels[project.selected] = edited;
+    if (axis !== "stack") selectedTile = null;
+    syncFields();
+    refresh();
+  });
+  function selectTile(index, focus = false) {
+    selectedTile = index;
+    draw();
+    if (focus) el("preview").querySelector(`[data-tile="${index}"][tabindex]`)?.focus({ preventScroll: true });
+  }
+
+  el("preview").addEventListener("keydown", event => {
+    const tile = event.target.closest("[data-tile]");
+    if (!tile || !["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    selectTile(Number(tile.dataset.tile), true);
+  });
+  el("rotate-tile").addEventListener("click", () => {
+    const edited = rotateTile(project.panels[project.selected], project.stock, selectedTile);
     if (!edited) return;
     try {
       derive(panelDimensions(edited, project.stock));

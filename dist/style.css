@@ -76,6 +76,11 @@ details[open] > summary { margin-bottom: 10px; }
 .canvas { display: grid; place-items: center; min-height: 305px; margin-top: 12px; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: radial-gradient(circle, #d0d9cf 1px, transparent 1.2px) 0 0 / 16px 16px, #edf0e8; }
 .canvas > svg { display: block; width: 100%; max-height: 430px; }
 .canvas > p { padding: 15px; }
+.canvas [data-tile] { cursor: pointer; }
+.canvas [data-tile]:hover, .canvas [data-tile]:focus-visible { stroke: var(--green); stroke-width: 2; stroke-opacity: 1; }
+.tile-controls { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tile-controls strong { font-size: .86rem; }
+.tile-controls .hint:empty { display: none; }
 .module-guide { fill: none; stroke: #618470; stroke-width: 1.15; stroke-dasharray: 4 3; }
 .module-anchor { fill: var(--green); }
 .module-handle { padding: 3px 5px; border: 1px solid #a8b9a7; border-radius: 8px; background: var(--white); text-align: center; }

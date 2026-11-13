@@ -87,7 +87,7 @@
     </svg>`;
   }
 
-  function perspective(p, data, rotation, exploded, moduleControls = []) {
+  function perspective(p, data, rotation, exploded, moduleControls = [], selectedTile = null) {
     const cloud = p.type === "cloud";
     const a = rotation * Math.PI / 180;
     const tilt = cloud ? .69 : .22;
@@ -100,19 +100,20 @@
       const back = -px*Math.sin(a)+z0*Math.cos(a);
       return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
     }
-    function add(x, y, z, width, height, depth, colors, layer = 0) {
+    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null) {
       const vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
         .map(([i,j,k]) => project(x+i*width,y+j*height,z+k*depth));
       const faces = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
       for (const [i, face] of faces.entries()) {
         const v = face.map(k => vertices[k]);
         const cross = (v[1].x-v[0].x)*(v[2].y-v[1].y)-(v[1].y-v[0].y)*(v[2].x-v[1].x);
-        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer });
+        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross });
       }
     }
     const cloth = ["#e9e7df","#d5d1c5","#d5d0c4","#c8c3b7","#f7f4e9","#c6c0b2"];
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
     const core = ["#c6d5aa","#b7c69a","#aab98f","#bac8a0","#dbe7c2","#a7b794"];
+    const highlighted = ["#82b9a0","#70a58e","#629782","#70a58e","#a4d0b8","#629782"];
     const vert = p.join === "vertical";
     if (exploded || moduleControls.length) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
@@ -127,9 +128,9 @@
       let z = exploded ? -separation * .45 : fillDepth;
       for (const layerDepth of depths) {
         z -= layerDepth + (exploded ? separation / depths.length : 0);
-        for (const tile of tiles) {
-          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,core);
-        }
+        tiles.forEach((tile, index) => {
+          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
+        });
       }
       const reinforcement = ["#c58048","#a86638","#a45b30","#ac6a3d","#d69c67","#91542d"];
       const carrier = ["#7f9db1","#648396","#627a8b","#6e8796","#91aebf","#627282"];
@@ -159,9 +160,27 @@
       260+(x-(left+right)/2)*scale,
       169+(y-(top+bottom)/2)*scale,
     ];
+    const focusable = new Map();
+    for (const face of points) {
+      if (face.tile === null) continue;
+      const previous = focusable.get(face.tile);
+      if (!previous || face.area > previous.area || (face.area === previous.area && face.depth < previous.depth)) {
+        focusable.set(face.tile, face);
+      }
+    }
     const faces = points.sort((a,b)=>a.layer-b.layer || b.depth-a.depth).map(face => {
       const vertices = face.v.map(v=>screen(v).map(n=>n.toFixed(2)).join(","));
-      return `<polygon points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
+      let action = "";
+      if (face.tile !== null) {
+        action = ` data-tile="${face.tile}"`;
+        if (focusable.get(face.tile) === face) {
+          const { width, height } = data.absorption.tiles[face.tile];
+          action += ` tabindex="0" role="button" aria-label="Lastra ${face.tile + 1}, ${width / 10} × ${height / 10} cm" aria-pressed="${face.tile === selectedTile}"`;
+        }
+      } else if (face.layer) {
+        action = ' pointer-events="none"';
+      }
+      return `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
     }).join("");
     const handles = moduleControls.map(({axis, label, value, canAdd, canRemove, step}) => {
       const positions = {

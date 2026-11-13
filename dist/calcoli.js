@@ -198,6 +198,34 @@
     return { ...p, tiles: before ? remaining.map(tile => ({ ...tile, [axis]: tile[axis] - seam })) : remaining };
   }
 
+  function rotateTile(p, stock, index) {
+    const tiles = panelTiles(p, stock);
+    const selected = tiles[index];
+    if (!selected) return null;
+    const { x, y, width, height } = selected;
+    const rotated = { ...selected, width: height, height: width };
+    if (tiles.length === 1) {
+      return { ...p, tiles: [rotated] };
+    }
+
+    // Two parallel dominoes can turn inside their shared square.
+    const across = width < height ? "x" : "y";
+    const along = across === "x" ? "y" : "x";
+    const step = Math.min(width, height);
+    const partner = [step, -step].map(offset => tiles.findIndex(tile =>
+      tile.width === width && tile.height === height &&
+      tile[along] === selected[along] && tile[across] === selected[across] + offset,
+    )).find(i => i >= 0);
+    if (partner === undefined) return null;
+
+    const squareX = Math.min(x, tiles[partner].x);
+    const squareY = Math.min(y, tiles[partner].y);
+    const next = tiles.slice();
+    next[index] = { ...rotated, x: squareX, y: squareY };
+    next[partner] = { ...rotated, x: squareX + (width > height ? step : 0), y: squareY + (width < height ? step : 0) };
+    return { ...p, tiles: next };
+  }
+
   function braceLayout(tiles, length) {
     const braces = [];
     for (const axis of ["x", "y"]) {
@@ -285,7 +313,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, derive, summarize };
+  const api = { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);
