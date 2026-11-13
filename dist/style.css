@@ -81,6 +81,7 @@ details[open] > summary { margin-bottom: 10px; }
 .tile-controls { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .tile-controls strong { font-size: .86rem; }
 .tile-controls .hint:empty { display: none; }
+.tile-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .module-guide { fill: none; stroke: #618470; stroke-width: 1.15; stroke-dasharray: 4 3; }
 .module-anchor { fill: var(--green); }
 .module-handle { padding: 3px 5px; border: 1px solid #a8b9a7; border-radius: 8px; background: var(--white); text-align: center; }

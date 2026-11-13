@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, derive, summarize } = PanelMath;
+  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, removeTile, derive, summarize } = PanelMath;
   const { technical, perspective, absorption } = PanelDraw;
   const el = id => document.getElementById(id);
   const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -91,14 +91,22 @@
     const previousChange = active?.dataset.change;
     for (const id of ["view-controls", "rotation-controls", "edit-hint", "edit-message", "tile-controls"]) el(id).hidden = view !== "3d";
     const tile = details?.absorption.tiles[selectedTile];
-    const rotationAvailable = tile && rotateTile(selected, project.stock, selectedTile);
-    el("rotate-tile").disabled = !rotationAvailable;
+    const rotated = tile && rotateTile(selected, project.stock, selectedTile);
+    const removed = tile && removeTile(selected, project.stock, selectedTile);
+    el("rotate-tile").disabled = !rotated;
+    el("remove-tile").disabled = !removed;
     el("tile-selection").textContent = tile
       ? `Lastra ${selectedTile + 1} · ${centimetres(tile.width, tile.height)}`
       : "Seleziona una lastra nel 3D.";
-    el("tile-rotation-note").textContent = !tile ? "" : !rotationAvailable
-      ? "Qui la rotazione lascerebbe un vuoto o sovrapporrebbe le lastre."
-      : details.perLayer > 1 ? "Anche la lastra adiacente ruoterà per riempire lo stesso spazio." : "";
+    let rotationNote = "";
+    if (tile && !rotated) rotationNote = "Qui la rotazione lascerebbe un vuoto o sovrapporrebbe le lastre.";
+    if (rotated && rotated.tiles.length > details.perLayer) rotationNote = "La rotazione aggiungerà una lastra per completare il rettangolo.";
+    if (rotated && rotated.tiles.length === details.perLayer && details.perLayer > 1) {
+      rotationNote = "Anche la lastra adiacente ruoterà per riempire lo stesso spazio.";
+    }
+    el("tile-rotation-note").textContent = rotationNote;
+    el("tile-removal-note").textContent = tile && !removed && details.perLayer > 1
+      ? "Puoi togliere una lastra quando il contorno rimanente è rettangolare." : "";
     let graphic = "<p>Correggi i dati per vedere l’anteprima.</p>";
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
@@ -353,19 +361,23 @@
     event.preventDefault();
     selectTile(Number(tile.dataset.tile), true);
   });
-  el("rotate-tile").addEventListener("click", () => {
-    const edited = rotateTile(project.panels[project.selected], project.stock, selectedTile);
-    if (!edited) return;
-    try {
-      derive(panelDimensions(edited, project.stock));
-    } catch (error) {
-      el("edit-message").textContent = error.message;
-      return;
-    }
-    project.panels[project.selected] = edited;
-    syncFields();
-    refresh();
-  });
+  for (const [id, edit] of [["rotate-tile", rotateTile], ["remove-tile", removeTile]]) {
+    el(id).addEventListener("click", () => {
+      const edited = edit(project.panels[project.selected], project.stock, selectedTile);
+      if (!edited) return;
+      try {
+        derive(panelDimensions(edited, project.stock));
+      } catch (error) {
+        el("edit-message").textContent = error.message;
+        return;
+      }
+      project.panels[project.selected] = edited;
+      if (id === "remove-tile") selectedTile = edited.tiles.length === 1 ? 0 : null;
+      syncFields();
+      refresh();
+      if (id === "remove-tile" && selectedTile === 0) el("rotate-tile").focus({ preventScroll: true });
+    });
+  }
   el("added-orientation").addEventListener("change", event => {
     addedOrientation = event.target.value;
     el("edit-message").textContent = "";

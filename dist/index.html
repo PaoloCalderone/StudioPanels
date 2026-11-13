@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=7">
-  <script src="calcoli.js?v=7" defer></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script src="calcoli.js?v=8" defer></script>
   <script src="disegni.js?v=7" defer></script>
-  <script src="app.js?v=7" defer></script>
+  <script src="app.js?v=8" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -110,8 +110,11 @@
         </div>
         <div class="canvas" id="preview"></div>
         <div class="view-controls tile-controls" id="tile-controls">
-          <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p></div>
-          <button type="button" id="rotate-tile" class="button primary" disabled>↻ Ruota di 90°</button>
+          <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
+          <div class="tile-actions">
+            <button type="button" id="rotate-tile" class="button primary" disabled>↻ Ruota di 90°</button>
+            <button type="button" id="remove-tile" class="button quiet" disabled>Rimuovi lastra</button>
+          </div>
         </div>
         <div class="view-controls" id="rotation-controls">
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>

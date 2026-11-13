@@ -189,13 +189,17 @@
         ...added, [axis]: before ? 0 : bounds[size], [along]: i * added[span],
       }));
       const existing = before ? tiles.map(tile => ({ ...tile, [axis]: tile[axis] + added[size] })) : tiles;
-      return { ...p, tiles: [...existing, ...strip] };
+      return { ...p, tiles: [...existing, ...strip], refillOnRotate: false };
     }
     const seams = [...new Set(tiles.map(tile => tile[axis]).filter(Boolean))].sort((a,b) => before ? a-b : b-a);
     const seam = seams.find(value => !tiles.some(tile => tile[axis] < value && tile[axis] + tile[size] > value));
     if (seam === undefined) return null;
     const remaining = tiles.filter(tile => before ? tile[axis] >= seam : tile[axis] < seam);
-    return { ...p, tiles: before ? remaining.map(tile => ({ ...tile, [axis]: tile[axis] - seam })) : remaining };
+    return {
+      ...p,
+      tiles: before ? remaining.map(tile => ({ ...tile, [axis]: tile[axis] - seam })) : remaining,
+      refillOnRotate: tiles.length === 2 && remaining.length === 1,
+    };
   }
 
   function rotateTile(p, stock, index) {
@@ -205,7 +209,11 @@
     const { x, y, width, height } = selected;
     const rotated = { ...selected, width: height, height: width };
     if (tiles.length === 1) {
-      return { ...p, tiles: [rotated] };
+      const next = [rotated];
+      if (p.refillOnRotate) {
+        next.push(width > height ? { ...rotated, x: x + height } : { ...rotated, y: y + width });
+      }
+      return { ...p, tiles: next, refillOnRotate: false };
     }
 
     // Two parallel dominoes can turn inside their shared square.
@@ -216,7 +224,21 @@
       tile.width === width && tile.height === height &&
       tile[along] === selected[along] && tile[across] === selected[across] + offset,
     )).find(i => i >= 0);
-    if (partner === undefined) return null;
+    if (partner === undefined) {
+      // A lone strip on the perimeter needs a second rotated sheet to span the edge.
+      const bounds = tileBounds(tiles);
+      const acrossSize = across === "x" ? "width" : "height";
+      const alongSize = across === "x" ? "height" : "width";
+      const before = selected[across] === 0;
+      const after = selected[across] + step === bounds[acrossSize];
+      if (selected[along] !== 0 || selected[alongSize] !== bounds[alongSize] || (!before && !after)
+        || bounds[acrossSize] + step > stock.sheetHeight * 12) return null;
+
+      const next = tiles.map((tile, i) => i === index ? rotated
+        : before ? { ...tile, [across]: tile[across] + step } : tile);
+      next.push({ ...rotated, [along]: step });
+      return { ...p, tiles: next };
+    }
 
     const squareX = Math.min(x, tiles[partner].x);
     const squareY = Math.min(y, tiles[partner].y);
@@ -224,6 +246,22 @@
     next[index] = { ...rotated, x: squareX, y: squareY };
     next[partner] = { ...rotated, x: squareX + (width > height ? step : 0), y: squareY + (width < height ? step : 0) };
     return { ...p, tiles: next };
+  }
+
+  function removeTile(p, stock, index) {
+    const tiles = panelTiles(p, stock);
+    if (!tiles[index] || tiles.length <= 1) return null;
+    const remaining = tiles.filter((_, i) => i !== index);
+    const left = Math.min(...remaining.map(tile => tile.x));
+    const top = Math.min(...remaining.map(tile => tile.y));
+    const bounds = tileBounds(remaining);
+    const area = remaining.reduce((sum, tile) => sum + tile.width * tile.height, 0);
+    if (area !== (bounds.width - left) * (bounds.height - top)) return null;
+    return {
+      ...p,
+      tiles: remaining.map(tile => ({ ...tile, x: tile.x - left, y: tile.y - top })),
+      refillOnRotate: remaining.length === 1,
+    };
   }
 
   function braceLayout(tiles, length) {
@@ -313,7 +351,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, derive, summarize };
+  const api = { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, removeTile, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);
