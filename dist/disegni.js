@@ -22,6 +22,15 @@
     const frame = vert
       ? board(x,y,t,h) + board(x+w-t,y,t,h) + board(x+t,y,w-2*t,t) + board(x+t,y+h-t,w-2*t,t)
       : board(x,y,w,t) + board(x,y+h-t,w,t) + board(x,y+t,t,h-2*t) + board(x+w-t,y+t,t,h-2*t);
+    const supports = data.supportPoints.filter(point => point.face === "Retro").map((point, i) =>
+      `<g><title>${p.type === "cloud" ? "Sospensione" : "Staffa"} ${i + 1}</title>
+        <circle cx="${x+point.u*scale}" cy="${y+point.v*scale}" r="3" fill="#17456c" stroke="white" stroke-width=".8"/></g>`).join("");
+    const braces = [...p.braces, ...p.carriers].map(piece => {
+      const horizontal = piece.axis === "x";
+      const bx = x+t+(horizontal ? piece.start : piece.line)*scale;
+      const by = y+t+(horizontal ? piece.line : piece.start)*scale;
+      return `<path d="M${bx} ${by}${horizontal ? "h" : "v"}${piece.length*scale}" stroke="${piece.level ? "#466b92" : "#a25024"}" stroke-width="2.5" stroke-dasharray="4 2"/>`;
+    }).join("");
     const foot = p.type === "autoportante" && p.supports ? (() => {
       const s = 105 / p.footLength, wall = 441, floor = y+h;
       const start = wall-p.footLength*s, rear = wall-p.wallGap*s, f = Math.max(4,p.footThickness*s);
@@ -31,10 +40,11 @@
         + measure(start,floor+f+16,wall,floor+f+16,p.footLength)
         + (p.wallGap ? measure(rear,y-10,wall,y-10,p.wallGap) : "");
     })() : "";
-    return `<svg viewBox="0 0 474 264" role="img" aria-label="Disegno quotato del telaio e della vista laterale, in millimetri">
-      <text class="svg-label" x="144" y="15" text-anchor="middle">${p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO"}</text>
-      <text class="svg-label" x="386" y="15" text-anchor="middle">${foot ? "LATO E DISTACCO" : "VISTA LATERALE"}</text>
-      ${inner}${frame}
+    const frontTitle = p.type === "cloud" ? "PIANTA E SOSPENSIONI" : p.type === "parete" ? "RETRO E STAFFE" : "FRONTE TELAIO";
+    return `<svg viewBox="0 0 474 264" role="img" aria-label="Quote pannello ${types[p.type].label.toLowerCase()} in millimetri">
+      <text class="svg-label" x="144" y="15" text-anchor="middle">${frontTitle}</text>
+      <text class="svg-label" x="386" y="15" text-anchor="middle">${foot ? "LATO E DISTACCO" : "SEZIONE LATERALE"}</text>
+      ${inner}${frame}${braces}${supports}
       ${measure(x,y+h+19,x+w,y+h+19,width)}
       ${measure(x-19,y,x-19,y+h,height,true)}
       ${foot || (board(386-sideWidth/2,y,sideWidth,h)+measure(386-sideWidth/2,y+h+19,386+sideWidth/2,y+h+19,depth))}
@@ -146,9 +156,8 @@
       add(0,0,0,w,h,d,cloth);
     }
     if (p.type === "autoportante") {
-      for (let i = 0; i < p.supports; i++) {
-        const position = w * (i+.5)/p.supports - p.footWidth/2;
-        add(position,h,d+p.wallGap-p.footLength,p.footWidth,p.footThickness,p.footLength,wood);
+      for (const foot of data.supportPoints) {
+        add(foot.left,h,foot.front,p.footWidth,p.footThickness,p.footLength,wood);
       }
     }
     const all = points.flatMap(f=>f.v);
@@ -216,10 +225,10 @@
     for (const hole of data.holes) {
       if (!sections.has(hole.face)) sections.set(hole.face, []);
       sections.get(hole.face).push(hole);
-    if (hole.frameU !== undefined) {
-      if (!sections.has("Basso")) sections.set("Basso", []);
-      sections.get("Basso").push({ kind: hole.face, u: hole.frameU, v: hole.frameV });
-    }
+      if (hole.frame) {
+        if (!sections.has("Basso")) sections.set("Basso", []);
+        sections.get("Basso").push({ kind: hole.face, id: hole.id, ...hole.frame });
+      }
     }
     const faceSize = face => {
       if (face === "Retro") return [p.width, p.height, "da sinistra", "dall’alto"];
@@ -227,19 +236,28 @@
       return [face === "Sinistra" || face === "Destra" ? p.height : p.width, p.depth,
         face === "Sinistra" || face === "Destra" ? "dall’alto" : "da sinistra", "dal fronte"];
     };
-    const sectionsHtml = [...sections].map(([face, holes]) => {
+    const order = ["Sinistra", "Destra", "Alto", "Basso", "Retro"];
+    const rank = face => order.includes(face) ? order.indexOf(face) : order.length;
+    const sectionsHtml = [...sections].sort(([a], [b]) => rank(a) - rank(b)).map(([face, holes]) => {
       const [width, depth, xLabel, yLabel] = faceSize(face);
-      const positions = holes.map(({ kind, u, v }, index) => {
-        const label = `Foro ${index + 1} · ${kind} · ${fmt(u)} / ${fmt(v)} mm`;
-        return `<g><title>${label}</title><circle cx="${24 + 272 * u / width}" cy="${20 + 66 * v / depth}" r="3.6" fill="#17456c" stroke="#fff" stroke-width="1.2"/></g>`;
+      const feet = face === "Basso" ? data.supportPoints.filter(point => point.face === "Basso") : [];
+      const front = feet.length ? Math.min(0, ...feet.map(foot => foot.front)) : 0;
+      const rear = feet.length ? Math.max(depth, ...feet.map(foot => foot.front + p.footLength)) : depth;
+      const x = u => 24 + 272 * u / width;
+      const y = v => 20 + 92 * (v-front) / (rear-front);
+      const footprints = feet.map(foot => `<rect x="${x(foot.left)}" y="${y(foot.front)}" width="${272*p.footWidth/width}" height="${y(foot.front+p.footLength)-y(foot.front)}" rx="2" fill="#f0d8bd" stroke="#9a6840"/>`).join("");
+      const positions = holes.map(({ id, kind, u, v }, index) => {
+        const label = `Foro ${id ?? index + 1} · ${kind} · ${fmt(u)} / ${fmt(v)} mm`;
+        return `<g><title>${label}</title><circle cx="${x(u)}" cy="${y(v)}" r="3.6" fill="#17456c" stroke="#fff" stroke-width="1.2"/></g>`;
       }).join("");
-      const rows = holes.map(({ kind, u, v }, i) =>
-        `<tr><td>${i + 1}</td><td>${kind}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("");
+      const rows = holes.map(({ id, kind, u, v }, i) =>
+        `<tr><td>${id ?? i + 1}</td><td>${kind}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("");
       return `<div class="drill-face"><h4>${face}</h4>
-        <svg viewBox="0 0 320 109" role="img" aria-label="${face}, ${holes.length} fori">
-          <rect x="24" y="20" width="272" height="66" rx="3" fill="#dce7f0" stroke="#6283a0"/>
+        <svg viewBox="0 0 320 135" role="img" aria-label="${face}, ${holes.length} fori">
+          ${footprints}
+          <rect x="24" y="${y(0)}" width="272" height="${y(depth)-y(0)}" rx="3" fill="#dce7f0" fill-opacity=".82" stroke="#6283a0"/>
           ${positions}
-          <text x="160" y="102" text-anchor="middle" class="svg-dim">${fmt(width)} mm</text>
+          <text x="160" y="129" text-anchor="middle" class="svg-dim">${fmt(width)} mm</text>
           <text x="160" y="14" text-anchor="middle" class="svg-dim">Secondo asse ${fmt(depth)} mm</text>
         </svg><table><thead><tr><th>Foro</th><th>Uso</th><th>U ${xLabel}</th><th>V ${yLabel}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }).join("");
@@ -247,7 +265,7 @@
   const mountTable = mounts.length ? `<div class="drill-face"><h4>Centri di montaggio sul retro</h4>
     <table><thead><tr><th>Punto</th><th>Da sinistra (mm)</th><th>Dall’alto (mm)</th></tr></thead>
     <tbody>${mounts.map(({ u, v }, i) => `<tr><td>${i + 1}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("")}</tbody></table></div>` : "";
-  return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello. Le viste delle facce sono schematiche.</p>
+  return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello. Lo stesso codice P indica il foro del piede e il foro corrispondente sul fondo del telaio.</p>
     <div class="drill-grid">${sectionsHtml}${mountTable}</div>
       <p class="hint">Diametro e profondità dei prefori dipendono dalle viti scelte. Per staffe e sospensioni, adegua le posizioni al modello di ferramenta.</p></section>`;
   }

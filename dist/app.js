@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, rotateTile, removeTile, derive, summarize } = PanelMath;
+  const { types, defaultStock, panel, restorePanel, panelDimensions, fitsFabricWidth, editEdge, rotateTile, removeTile, derive, summarize } = PanelMath;
   const { technical, perspective, absorption, drilling } = PanelDraw;
   const el = id => document.getElementById(id);
   const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -20,6 +20,7 @@
         panels: saved.panels.map(p => restorePanel(p, defaultStock)),
         stock: {
           ...defaultStock, ...saved.stock, waste: defaultStock.waste,
+          roll: saved.stock?.roll === 1600 && !saved.fabricLimitVersion ? defaultStock.roll : saved.stock?.roll ?? defaultStock.roll,
           sheetWidth: defaultStock.sheetWidth, sheetHeight: defaultStock.sheetHeight, sheetDepth: defaultStock.sheetDepth,
         },
       };
@@ -47,7 +48,17 @@
   }
 
   function save() {
-    try { localStorage.setItem(key, JSON.stringify(project)); } catch { /* Local storage is optional. */ }
+    try { localStorage.setItem(key, JSON.stringify({ ...project, fabricLimitVersion: 1 })); } catch { /* Local storage is optional. */ }
+  }
+
+  function fabricLimitMessage(p) {
+    return `Il lato corto del telaio (${f(Math.min(p.width, p.height) / 10)} cm) supera la larghezza utile della stoffa (${f(project.stock.roll / 10)} cm).`;
+  }
+
+  function exceedsFabricLimit(before, after) {
+    const stock = project.stock;
+    return !fitsFabricWidth(after, stock) && (!before
+      || after.width > before.width || after.height > before.height || after.depth > before.depth);
   }
 
   function syncFields() {
@@ -70,7 +81,8 @@
     el("mounting-options").hidden = feetDisabled;
     el("preview-feet").hidden = p.type !== "autoportante";
     for (const button of document.querySelectorAll("[data-quantity]")) {
-      button.disabled = button.dataset.quantity === "-1" ? p.quantity <= 1 : p.quantity >= 200;
+      button.disabled = button.dataset.quantity === "-1" ? p.quantity <= 1
+        : p.quantity >= 200 || !fitsFabricWidth(panelDimensions(p, project.stock), project.stock);
     }
     for (const button of el("types").children) button.setAttribute("aria-pressed", button.dataset.type === p.type);
   }
@@ -94,17 +106,20 @@
     const widthStep = sideways ? sheetHeight : sheetWidth;
     const heightStep = sideways ? sheetWidth : sheetHeight;
     const feet = p.type === "autoportante" && p.supports > 0;
+    let blockedEdge = false;
     const controls = [
       ["top", "Sopra", heightStep], ["left", "Sinistra", widthStep],
       ["right", "Destra", widthStep], ["bottom", "Sotto", heightStep],
-    ].map(([axis, label, step]) => ({
-      axis, label, step: f(step / 10),
-      canAdd: Boolean(editEdge(selected, project.stock, axis, 1, addedOrientation)),
-      canRemove: Boolean(editEdge(selected, project.stock, axis, -1, addedOrientation)),
-    }));
+    ].map(([axis, label, step]) => {
+      const added = editEdge(selected, project.stock, axis, 1, addedOrientation);
+      const blocked = added && !fitsFabricWidth(panelDimensions(added, project.stock), project.stock);
+      blockedEdge ||= Boolean(blocked);
+      return { axis, label, step: f(step / 10), canAdd: Boolean(added && !blocked),
+        canRemove: Boolean(editEdge(selected, project.stock, axis, -1, addedOrientation)) };
+    });
     controls.push({
       axis: "stack", label: "Strati", step: f(sheetDepth / 10), value: p.stack, canRemove: p.stack > 1,
-      canAdd: p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
+      canAdd: fitsFabricWidth(p, project.stock) && p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
     });
     const active = document.activeElement?.closest("#viewer button[data-axis]");
     const previousAxis = active?.dataset.axis;
@@ -112,8 +127,9 @@
     for (const id of ["view-controls", "rotation-controls", "edit-hint", "tile-controls"]) el(id).hidden = view !== "3d";
     const tile = details?.absorption.tiles[selectedTile];
     const rotated = tile && rotateTile(selected, project.stock, selectedTile);
+    const blockedRotation = rotated && exceedsFabricLimit(p, panelDimensions(rotated, project.stock));
     const removed = tile && removeTile(selected, project.stock, selectedTile);
-    el("rotate-tile").disabled = !rotated;
+    el("rotate-tile").disabled = !rotated || Boolean(blockedRotation);
     el("remove-tile").disabled = !removed;
     el("tile-selection").textContent = tile
       ? `Lastra ${selectedTile + 1} · ${centimetres(tile.width, tile.height)}`
@@ -124,6 +140,7 @@
     if (rotated && rotated.tiles.length === details.perLayer && details.perLayer > 1) {
       rotationNote = "Anche la lastra adiacente ruoterà per riempire lo stesso spazio.";
     }
+    if (blockedRotation) rotationNote = "La rotazione supererebbe la larghezza utile della stoffa.";
     el("tile-rotation-note").textContent = rotationNote;
     el("tile-removal-note").textContent = tile && !removed && details.perLayer > 1
       ? "Puoi togliere una lastra quando il contorno rimanente è rettangolare." : "";
@@ -141,6 +158,8 @@
         <button type="button" data-axis="${axis}" data-change="1" aria-label="Aggiungi ${label.toLowerCase()}" ${canAdd ? "" : "disabled"}>+</button>
       </div></div>`).join("");
     el("drill-preview").innerHTML = view === "technical" && details ? drilling(p, details) : "";
+    el("fabric-limit").hidden = view !== "3d";
+    el("fabric-limit").textContent = `Lato corto del telaio ≤ ${f(project.stock.roll / 10)} cm${blockedEdge ? " · alcune aggiunte superano il limite" : ""}.`;
     if (previousAxis) {
       const selector = `button[data-axis="${previousAxis}"]`;
       const controlsContainer = el(compactPreview.matches ? "touch-controls" : "preview");
@@ -171,7 +190,8 @@
   function drawResults() {
     const { count, faceArea, wood, fabric, sheets, frameScrews, braceScrews, supportScrews, supports, entries } = data;
     const { stock } = project;
-    showAlerts();
+    const oversized = entries.find(({ p }) => !fitsFabricWidth(p, stock));
+    showAlerts(oversized ? fabricLimitMessage(oversized.p) + " Riduci il pannello o aggiorna la larghezza del rotolo." : "");
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
     el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
     const stats = [
@@ -291,15 +311,29 @@
   });
 
   for (const [id, action] of Object.entries({
-    add() { project.panels.push(defaultGroup("parete")); project.selected = project.panels.length - 1; },
+    add() {
+      const next = defaultGroup("parete");
+      const dimensions = panelDimensions(next, project.stock);
+    if (exceedsFabricLimit(null, dimensions)) {
+      showAlerts(fabricLimitMessage(dimensions));
+      return false;
+    }
+      project.panels.push(next);
+      project.selected = project.panels.length - 1;
+    },
     duplicate() {
       const original = project.panels[project.selected];
+      const dimensions = panelDimensions(original, project.stock);
+      if (exceedsFabricLimit(null, dimensions)) {
+        showAlerts(fabricLimitMessage(dimensions));
+        return false;
+      }
       project.panels.push({ ...original });
       project.selected = project.panels.length - 1;
     },
     remove() { project.panels.splice(project.selected, 1); project.selected = Math.max(0, Math.min(project.selected, project.panels.length - 1)); },
   })) el(id).addEventListener("click", () => {
-    action();
+    if (action() === false) return;
     selectedTile = null;
     syncFields();
     refresh();
@@ -317,10 +351,28 @@
         return;
       }
       field.removeAttribute("aria-invalid");
-      target[property] = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
+      const value = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
+      if (property === "quantity" && value > target.quantity) {
+        const dimensions = panelDimensions(target, project.stock);
+        if (!fitsFabricWidth(dimensions, project.stock)) {
+          field.value = target.quantity;
+          showAlerts(fabricLimitMessage(dimensions));
+          return;
+        }
+      }
+      if (["columns", "rows", "orientation", "thickness", "stack"].includes(property)) {
+        const before = panelDimensions(target, project.stock);
+        const after = panelDimensions({ ...target, [property]: value }, project.stock);
+        if (exceedsFabricLimit(before, after)) {
+          field.value = target[property];
+          showAlerts(fabricLimitMessage(after));
+          return;
+        }
+      }
+      target[property] = value;
       if (property === "feetEnabled" && field.checked && target.supports === 0) target.supports = types.autoportante.supports;
       if (["columns", "rows", "orientation"].includes(property)) selectedTile = null;
-      if (["quantity", "feetEnabled", "supports"].includes(property)) syncFields();
+      if (["quantity", "feetEnabled", "supports", "roll", "thickness", "columns", "rows", "orientation"].includes(property)) syncFields();
       refresh();
     });
     field.addEventListener("blur", () => {
@@ -364,7 +416,9 @@
       : editEdge(p, project.stock, axis, delta, addedOrientation);
     if (!edited) return;
     try {
-      derive(panelDimensions(edited, project.stock));
+      const after = panelDimensions(edited, project.stock);
+      if (delta > 0 && !fitsFabricWidth(after, project.stock)) throw new Error(fabricLimitMessage(after));
+      derive(after);
     } catch (error) {
       showAlerts(error.message);
       return;
@@ -388,10 +442,13 @@
   });
   for (const [id, edit] of [["rotate-tile", rotateTile], ["remove-tile", removeTile]]) {
     el(id).addEventListener("click", () => {
-      const edited = edit(project.panels[project.selected], project.stock, selectedTile);
+      const current = project.panels[project.selected];
+      const edited = edit(current, project.stock, selectedTile);
       if (!edited) return;
       try {
-        derive(panelDimensions(edited, project.stock));
+        const after = panelDimensions(edited, project.stock);
+        if (exceedsFabricLimit(panelDimensions(current, project.stock), after)) throw new Error(fabricLimitMessage(after));
+        derive(after);
       } catch (error) {
         showAlerts(error.message);
         return;
