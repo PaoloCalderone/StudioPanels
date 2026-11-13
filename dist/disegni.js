@@ -43,6 +43,40 @@
     </svg>`;
   }
 
+  function absorption(p, data) {
+    const { tiles, layerDepths, sheetDepth } = data.absorption;
+    const scale = Math.min(282 / p.width, 205 / p.height);
+    const left = 180 - p.width * scale / 2;
+    const top = 140 - p.height * scale / 2;
+    const tileShapes = tiles.map(({ x, y, width, height, trimmed }, index) => {
+      const px = left + (p.thickness + x) * scale;
+      const py = top + (p.thickness + y) * scale;
+      const w = width * scale, h = height * scale;
+      const dimensions = `${fmt(width)} × ${fmt(height)} mm`;
+      const label = w >= 62 && h >= 24 ? dimensions : w >= 21 && h >= 18 ? index + 1 : "";
+      return `<g><title>Lastra ${index + 1} · ${dimensions}</title>
+        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${trimmed ? "#e6d0a5" : "#d2dfbb"}" stroke="#596c47" stroke-width=".85"/>
+        ${label ? `<text x="${px + w / 2}" y="${py + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${label}</text>` : ""}</g>`;
+    }).join("");
+    const stackScale = 180 / p.depth;
+    let stackY = 50;
+    const stack = layerDepths.map(depth => {
+      const h = depth * stackScale;
+      const layer = `<rect x="369" y="${stackY}" width="83" height="${h}" fill="${depth < sheetDepth ? "#e6d0a5" : "#d2dfbb"}" stroke="#596c47" stroke-width=".85"/>
+        ${h >= 16 ? `<text x="410.5" y="${stackY + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${fmt(depth)} mm</text>` : ""}`;
+      stackY += h;
+      return layer;
+    }).join("");
+    return `<svg viewBox="0 0 490 285" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati nello spessore">
+      <text x="180" y="24" text-anchor="middle" class="svg-label">DISPOSIZIONE DI UNO STRATO</text>
+      <text x="410.5" y="24" text-anchor="middle" class="svg-label">SEZIONE</text>
+      <rect x="${left}" y="${top}" width="${p.width * scale}" height="${p.height * scale}" fill="#ddaf79" stroke="#8b653e"/>
+      ${tileShapes}${stack}
+      <text x="180" y="265" text-anchor="middle" class="svg-dim">Vano ${fmt(data.innerWidth)} × ${fmt(data.innerHeight)} mm</text>
+      <text x="410.5" y="265" text-anchor="middle" class="svg-dim">Spessore ${fmt(p.depth)} mm</text>
+    </svg>`;
+  }
+
   function perspective(p, data, rotation, exploded) {
     const cloud = p.type === "cloud";
     const a = rotation * Math.PI / 180;
@@ -67,15 +101,27 @@
     }
     const cloth = ["#e9e7df","#d5d1c5","#d5d0c4","#c8c3b7","#f7f4e9","#c6c0b2"];
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
-    const core = ["#c5c7ab","#b5b59b","#adad90","#b8b99b","#d7d8bb","#a6a68c"];
+    const core = ["#c6d5aa","#b7c69a","#aab98f","#bac8a0","#dbe7c2","#a7b794"];
+    const trimmedCore = ["#e4c894","#d7b985","#c7ab7a","#d1b37e","#f0d9ad","#c4a672"];
     const vert = p.join === "vertical";
     if (exploded) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood);
       add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood);
-      add(t,t,-Math.max(w,h)*.13,data.innerWidth,data.innerHeight,d,core);
-      add(0,0,-Math.max(w,h)*.29,w,h,Math.max(5,d*.06),cloth,1);
+      const separation = Math.max(w,h) * .13;
+      const { tiles, layerDepths, sheetDepth } = data.absorption;
+      const separated = tiles.length * layerDepths.length <= 180;
+      const depths = separated ? layerDepths : [d];
+      let z = -separation * .45;
+      for (const layerDepth of depths) {
+        z -= layerDepth + separation / depths.length;
+        for (const tile of tiles) {
+          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,
+            tile.trimmed || (separated && layerDepth < sheetDepth) ? trimmedCore : core);
+        }
+      }
+      add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);
     } else {
       add(0,0,0,w,h,d,cloth);
     }
@@ -98,5 +144,5 @@
     </svg>`;
   }
 
-  globalThis.PanelDraw = { technical, perspective };
+  globalThis.PanelDraw = { technical, perspective, absorption };
 })();

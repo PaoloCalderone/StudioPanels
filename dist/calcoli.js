@@ -16,6 +16,7 @@
       type, width, height, depth, quantity: 1, thickness: 18, join: "vertical",
       wrap: 45, back: false, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
+      sizing: "modules", columns: 1, rows: 1, stack: 1, orientation: "upright",
     };
   }
 
@@ -111,14 +112,50 @@
     return { area, rows, length, purchase: Math.ceil(length * (1 + stock.waste / 100) / 10) / 100, oversize };
   }
 
+  function panelDimensions(p, stock) {
+    if (p.sizing !== "modules") return p;
+    const rotated = p.orientation === "sideways";
+    return {
+      ...p,
+      width: p.columns * (rotated ? stock.sheetHeight : stock.sheetWidth) + 2 * p.thickness,
+      height: p.rows * (rotated ? stock.sheetWidth : stock.sheetHeight) + 2 * p.thickness,
+      depth: p.stack * stock.sheetDepth,
+    };
+  }
+
+  function absorptionLayout(p, innerWidth, innerHeight, stock) {
+    const { sheetWidth, sheetHeight, sheetDepth } = stock;
+    const count = (w, h) => Math.ceil(innerWidth / w) * Math.ceil(innerHeight / h);
+    const rotated = p.sizing === "modules" ? p.orientation === "sideways"
+      : count(sheetHeight, sheetWidth) < count(sheetWidth, sheetHeight);
+    const stepWidth = rotated ? sheetHeight : sheetWidth;
+    const stepHeight = rotated ? sheetWidth : sheetHeight;
+    const tiles = [];
+    const sizes = new Map();
+    for (let y = 0; y < innerHeight; y += stepHeight) {
+      for (let x = 0; x < innerWidth; x += stepWidth) {
+        const width = Math.min(stepWidth, innerWidth - x);
+        const height = Math.min(stepHeight, innerHeight - y);
+        const trimmed = width !== stepWidth || height !== stepHeight;
+        const size = `${width} × ${height}`;
+        if (!sizes.has(size)) sizes.set(size, { width, height, trimmed, count: 0 });
+        sizes.get(size).count++;
+        tiles.push({ x, y, width, height, trimmed });
+      }
+    }
+    const layerDepths = Array.from({ length: Math.ceil(p.depth / sheetDepth) }, (_, i) =>
+      Math.min(sheetDepth, p.depth - i * sheetDepth));
+    return { tiles, sizes: [...sizes.values()], layerDepths, sheetDepth };
+  }
+
   function summarize(panels, stock) {
-    const entries = panels.map(p => {
+    const entries = panels.map(config => {
+      const p = panelDimensions(config, stock);
       const data = derive(p);
-      const aligned = Math.ceil(data.innerWidth / stock.sheetWidth) * Math.ceil(data.innerHeight / stock.sheetHeight);
-      const rotated = Math.ceil(data.innerWidth / stock.sheetHeight) * Math.ceil(data.innerHeight / stock.sheetWidth);
-      const perLayer = Math.min(aligned, rotated);
-      const layers = Math.ceil(p.depth / stock.sheetDepth);
-      return { p, data: { ...data, perLayer, layers, sheets: perLayer * layers } };
+      const absorption = absorptionLayout(p, data.innerWidth, data.innerHeight, stock);
+      const perLayer = absorption.tiles.length;
+      const layers = absorption.layerDepths.length;
+      return { p, data: { ...data, absorption, perLayer, layers, sheets: perLayer * layers } };
     });
     const sum = callback => entries.reduce((total, entry) => total + callback(entry) * entry.p.quantity, 0);
     return {
@@ -135,7 +172,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, derive, summarize };
+  const api = { types, defaultStock, panel, panelDimensions, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);

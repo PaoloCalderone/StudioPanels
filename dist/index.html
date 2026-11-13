@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="calcoli.js" defer></script>
-  <script src="disegni.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="calcoli.js?v=2" defer></script>
+  <script src="disegni.js?v=2" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -50,8 +50,18 @@
             <label>Quantità<input type="number" data-panel="quantity" min="1" max="200" step="1"></label>
           </div>
           <fieldset>
-            <legend>Dimensioni esterne <span class="unit">mm</span></legend>
-            <div class="grid three">
+            <legend>Dimensionamento</legend>
+            <label>Misure del pannello<select data-panel="sizing"><option value="modules">Da lastre intere</option><option value="manual">Dimensioni esterne libere</option></select></label>
+            <div id="module-fields">
+              <div class="grid three">
+                <label>Lastre in larghezza<input type="number" data-panel="columns" min="1" max="12" step="1"></label>
+                <label id="module-row-label"><span>Lastre in altezza</span><input type="number" data-panel="rows" min="1" max="12" step="1"></label>
+                <label>Strati sovrapposti<input type="number" data-panel="stack" min="1" max="12" step="1"></label>
+              </div>
+              <label>Orientamento della lastra<select data-panel="orientation"><option value="upright">Lato corto in larghezza</option><option value="sideways">Lato lungo in larghezza</option></select></label>
+              <p class="hint" id="module-info"></p>
+            </div>
+            <div class="grid three" id="manual-fields">
               <label>Larghezza<input type="number" data-panel="width" min="100" max="4000" step="1"></label>
               <label>Altezza<input type="number" data-panel="height" min="100" max="4000" step="1"></label>
               <label>Profondità<input type="number" data-panel="depth" min="25" max="400" step="1"></label>
@@ -93,8 +103,9 @@
         <div class="card-head">
           <h2 id="preview-title">Anteprima pannello</h2>
           <div class="segments view-tabs" aria-label="Vista pannello">
-            <button type="button" data-view="3d" aria-pressed="true">3D</button>
+            <button type="button" data-view="3d" aria-pressed="false">3D</button>
             <button type="button" data-view="technical" aria-pressed="false">Quote</button>
+            <button type="button" data-view="fill" aria-pressed="true">Lastre</button>
           </div>
         </div>
         <div class="canvas" id="preview"></div>
@@ -103,6 +114,10 @@
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
         </div>
         <div class="preview-footer" id="preview-footer"></div>
+        <div class="fill-legend" id="fill-legend">
+          <span><i class="swatch whole"></i>Lastra intera</span>
+          <span id="trimmed-legend"><i class="swatch trimmed"></i>Lastra da rifilare</span>
+        </div>
       </section>
     </section>
     <p class="error" role="status" id="error" hidden></p>
