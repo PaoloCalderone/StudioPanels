@@ -2,7 +2,7 @@
   "use strict";
 
   const types = {
-    parete: { label: "Parete", support: "Set staffa a parete", supports: 2, screws: 2 },
+    parete: { label: "Parete", support: "Set staffa a parete", supports: 2, screws: 0 },
     autoportante: { label: "Autoportante", support: "Piede in legno", supports: 2, screws: 2 },
     cloud: { label: "Cloud", support: "Set sospensione", supports: 4, screws: 0 },
   };
@@ -18,7 +18,7 @@
   function panel(type = "parete") {
     const spec = types[type];
     return {
-      type, quantity: 1, thickness: 20, join: "vertical",
+      type, quantity: 1, thickness: 20, join: "vertical", fabricColor: "#7898b1",
       wrap: 45, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, feetEnabled: true, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
       columns: 1, rows: 1, stack: 1, orientation: "upright",
@@ -71,7 +71,7 @@
       holes, supportPoints,
       frameScrews: holes.filter(hole => hole.kind === "Angoli").length,
       braceScrews: holes.filter(hole => hole.kind === "Rinforzi").length,
-      supportScrews: holes.filter(hole => hole.kind === "Supporti").length,
+      supportScrews: p.supports * p.supportScrews,
     };
   }
 
@@ -108,34 +108,23 @@
         }
       }
     }
-    for (const [i, { face, u, v, zone, left, front }] of supportPoints.entries()) {
-      if (face === "Basso") {
-        for (const [index, depth] of positions(p.supportScrews, d).entries()) {
-          const frame = { u: mm(u), v: depth };
-          holes.push({ face: `Piede ${i + 1}`, kind: "Supporti", id: `P${i + 1}.${index + 1}`,
-            u: mm(frame.u - left), v: mm(frame.v - front), frame });
-        }
-      } else {
-        for (const position of positions(p.supportScrews, Math.min(60, zone), u)) add(face, "Supporti", position, v);
+    for (const [i, { u, left, front }] of supportPoints.entries()) {
+      for (const [index, depth] of positions(p.supportScrews, d).entries()) {
+        const frame = { u: mm(u), v: depth };
+        holes.push({ face: `Piede ${i + 1}`, kind: "Supporti", id: `P${i + 1}.${index + 1}`,
+          u: mm(frame.u - left), v: mm(frame.v - front), frame });
       }
     }
     return holes;
   }
 
   function mountingPoints(p) {
+    if (p.type !== "autoportante") return [];
     return Array.from({ length: p.supports }, (_, i) => {
-      if (p.type === "autoportante") {
-        const margin = Math.max(p.footWidth / 2, p.join === "horizontal" ? p.thickness : 0);
-        const pitch = p.supports === 1 ? 0 : Math.min(p.width / p.supports, (p.width - 2 * margin) / (p.supports - 1));
-        const u = Math.round((p.width / 2 + (i - (p.supports - 1) / 2) * pitch) * 10) / 10;
-        return { face: "Basso", u, v: p.depth / 2, left: u - p.footWidth / 2, front: p.depth + p.wallGap - p.footLength };
-      }
-      const upper = p.type === "cloud" ? Math.ceil(p.supports / 2) : p.supports;
-      const lower = i >= upper;
-      const count = lower ? p.supports - upper : upper;
-      const zone = (p.width - 2 * p.thickness) / count;
-      return { face: "Retro", u: p.thickness + zone * ((lower ? i - upper : i) + .5),
-        v: lower ? p.height - p.thickness / 2 : p.thickness / 2, zone };
+      const margin = Math.max(p.footWidth / 2, p.join === "horizontal" ? p.thickness : 0);
+      const pitch = p.supports === 1 ? 0 : Math.min(p.width / p.supports, (p.width - 2 * margin) / (p.supports - 1));
+      const u = Math.round((p.width / 2 + (i - (p.supports - 1) / 2) * pitch) * 10) / 10;
+      return { u, left: u - p.footWidth / 2, front: p.depth + p.wallGap - p.footLength };
     });
   }
 

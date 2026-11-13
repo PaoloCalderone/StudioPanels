@@ -22,9 +22,6 @@
     const frame = vert
       ? board(x,y,t,h) + board(x+w-t,y,t,h) + board(x+t,y,w-2*t,t) + board(x+t,y+h-t,w-2*t,t)
       : board(x,y,w,t) + board(x,y+h-t,w,t) + board(x,y+t,t,h-2*t) + board(x+w-t,y+t,t,h-2*t);
-    const supports = data.supportPoints.filter(point => point.face === "Retro").map((point, i) =>
-      `<g><title>${p.type === "cloud" ? "Sospensione" : "Staffa"} ${i + 1}</title>
-        <circle cx="${x+point.u*scale}" cy="${y+point.v*scale}" r="3" fill="#17456c" stroke="white" stroke-width=".8"/></g>`).join("");
     const braces = [...p.braces, ...p.carriers].map(piece => {
       const horizontal = piece.axis === "x";
       const bx = x+t+(horizontal ? piece.start : piece.line)*scale;
@@ -40,11 +37,11 @@
         + measure(start,floor+f+16,wall,floor+f+16,p.footLength)
         + (p.wallGap ? measure(rear,y-10,wall,y-10,p.wallGap) : "");
     })() : "";
-    const frontTitle = p.type === "cloud" ? "PIANTA E SOSPENSIONI" : p.type === "parete" ? "RETRO E STAFFE" : "FRONTE TELAIO";
+    const frontTitle = p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO";
     return `<svg viewBox="0 0 474 264" role="img" aria-label="Quote pannello ${types[p.type].label.toLowerCase()} in millimetri">
       <text class="svg-label" x="144" y="15" text-anchor="middle">${frontTitle}</text>
       <text class="svg-label" x="386" y="15" text-anchor="middle">${foot ? "LATO E DISTACCO" : "SEZIONE LATERALE"}</text>
-      ${inner}${frame}${braces}${supports}
+      ${inner}${frame}${braces}
       ${measure(x,y+h+19,x+w,y+h+19,width)}
       ${measure(x-19,y,x-19,y+h,height,true)}
       ${foot || (board(386-sideWidth/2,y,sideWidth,h)+measure(386-sideWidth/2,y+h+19,386+sideWidth/2,y+h+19,depth))}
@@ -111,27 +108,32 @@
       const back = -px*Math.sin(a)+z0*Math.cos(a);
       return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
     }
-    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null) {
+    function add(x, y, z, width, height, depth, colors, layer = 0, tile = null, surface = "") {
       const vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
         .map(([i,j,k]) => project(x+i*width,y+j*height,z+k*depth));
       const faces = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
       for (const [i, face] of faces.entries()) {
         const v = face.map(k => vertices[k]);
         const cross = (v[1].x-v[0].x)*(v[2].y-v[1].y)-(v[1].y-v[0].y)*(v[2].x-v[1].x);
-        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross });
+        if (cross > 0) points.push({ v, depth:v.reduce((sum,vertex)=>sum+vertex.z,0)/4, color:colors[i], layer, tile, area: cross, surface });
       }
     }
-    const cloth = ["#e9e7df","#d5d1c5","#d5d0c4","#c8c3b7","#f7f4e9","#c6c0b2"];
+    const fabricColor = /^#[0-9a-f]{6}$/i.test(p.fabricColor) ? p.fabricColor : "#7898b1";
+    const cloth = [1, .85, .91, .79, 1.12, .75].map(shade =>
+      "#" + fabricColor.slice(1).match(/../g).map(component =>
+        Math.min(255, Math.round(parseInt(component, 16) * shade)).toString(16).padStart(2, "0")).join(""));
     const wood = ["#d9a875","#b78657","#bd8f61","#b38352","#ebc291","#ab764e"];
     const core = ["#9fbdd5","#8ba9c0","#7697b1","#8babc4","#bad2e5","#7599b4"];
     const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
-    if (explosion || moduleControls.length) {
-      add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
-      add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
-      add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood);
-      add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood);
-      const separation = Math.max(w,h) * .16 * explosion;
+    const separation = Math.max(w,h) * .16 * explosion;
+    const frameGap = separation * .2;
+    const fabricLip = Math.min(3, t / 4);
+    add(-frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
+    add(w-t+frameGap,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood,1);
+    add(vert ? t : 0,-frameGap,0,vert ? w-2*t : w,t,d,wood,1);
+    add(vert ? t : 0,h-t+frameGap,0,vert ? w-2*t : w,t,d,wood,1);
+    if (explosion) {
       const { parts, layerDepths } = data.absorption;
       const separated = parts.flat().length * layerDepths.length <= 180;
       const fillDepth = p.fillDepth;
@@ -151,18 +153,46 @@
         const horizontal = piece.axis === "x";
         const x = t + (horizontal ? piece.start : piece.line - t / 2);
         const y = t + (horizontal ? piece.line - t / 2 : piece.start);
-        add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement);
+        add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement,1);
       }
-      if (explosion) add(0,0,z-separation * .8,w,h,Math.max(5,d*.06),cloth,1);
+      add(fabricLip,fabricLip,z-separation * .8,w-2*fabricLip,h-2*fabricLip,2,cloth,2,null,"fabric");
+      add(fabricLip,fabricLip,d+separation * .55,w-2*fabricLip,h-2*fabricLip,2,cloth,-1,null,"fabric");
     } else {
-      add(0,0,0,w,h,d,cloth);
+      add(fabricLip,fabricLip,-2,w-2*fabricLip,h-2*fabricLip,2,cloth,2,null,"fabric");
+      // The fabric covers the tiles; invisible hit areas keep the assembly editable.
+      for (const [index, tile] of data.absorption.tiles.entries()) {
+        const x = t + tile.x, y = t + tile.y;
+        const v = [[x,y],[x+tile.width,y],[x+tile.width,y+tile.height],[x,y+tile.height]]
+          .map(([u,v]) => project(u,v,-2.1));
+        points.push({ v, depth:0, color:index === selectedTile ? "#ffffff30" : "transparent",
+          layer: 3, tile:index, area:tile.width*tile.height, surface:"tile-target" });
+      }
     }
     if (p.type === "autoportante") {
       for (const foot of data.supportPoints) {
-        add(foot.left,h,foot.front,p.footWidth,p.footThickness,p.footLength,wood);
+        add(foot.left,h+frameGap+separation*.12,foot.front,p.footWidth,p.footThickness,p.footLength,wood,1);
       }
     }
-    const all = points.flatMap(f=>f.v);
+    const screwLength = Math.min(55, t + 25);
+    const screwGap = separation * .26;
+    const screwPositions = data.holes.flatMap(hole => {
+      const { face, frame, u, v } = hole;
+      const placements = {
+        Sinistra: [[-frameGap, u, v], [-1,0,0]],
+        Destra: [[w+frameGap, u, v], [1,0,0]],
+        Alto: [[u,-frameGap,v], [0,-1,0]],
+        Basso: [[u,h+frameGap,v], [0,1,0]],
+        Retro: [[u,v,d], [0,0,1]],
+      };
+      const [origin, direction] = frame
+        ? [[frame.u,h+frameGap+separation*.12+p.footThickness,frame.v], [0,1,0]]
+        : placements[face];
+      const at = distance => project(...origin.map((coord, i) => coord + distance * direction[i]));
+      const base = at(0);
+      if (!explosion && at(1).z >= base.z) return [];
+      return [{ hole, base, tip: at(explosion ? screwGap : 0), head: at(explosion ? screwGap + screwLength : 0) }];
+    });
+    const all = [...points.flatMap(face => face.v), ...screwPositions.map(screw => screw.head)];
     const left = Math.min(...all.map(v=>v.x)), right = Math.max(...all.map(v=>v.x));
     const top = Math.min(...all.map(v=>v.y)), bottom = Math.max(...all.map(v=>v.y));
     const interactive = moduleControls.length > 0;
@@ -191,7 +221,21 @@
       } else if (face.layer) {
         action = ' pointer-events="none"';
       }
-      return `<polygon${action} points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
+      const stroke = face.surface === "tile-target" ? "none" : face.surface === "fabric" ? "#344f63" : "#594e3e";
+      return `<polygon${action} data-surface="${face.surface}" points="${vertices.join(" ")}" fill="${face.color}" stroke="${stroke}" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
+    }).join("");
+    const screws = screwPositions.map(({ hole, base, tip, head }) => {
+      const [hx, hy] = screen(head);
+      const [tx, ty] = screen(tip);
+      const [ox, oy] = screen(base);
+      const radius = Math.max(1.6, Math.min(3.4, scale * 9));
+      return `<g class="model-screw" pointer-events="none">
+        <title>${hole.id ?? hole.kind} · ${hole.face}</title>
+        ${explosion ? `<path d="M${ox} ${oy}L${tx} ${ty}" stroke="#55748b" stroke-dasharray="2 3"/>
+        <path d="M${tx} ${ty}L${hx} ${hy}" stroke="#334756" stroke-width="${radius}" stroke-linecap="round"/>` : ""}
+        <circle cx="${hx}" cy="${hy}" r="${radius}" fill="#536675" stroke="#253743" stroke-width=".7"/>
+        <path d="M${hx-radius*.48} ${hy}h${radius*.96}m${-radius*.48} ${-radius*.48}v${radius*.96}" stroke="#dbe6ef" stroke-width=".65"/>
+      </g>`;
     }).join("");
     const handles = (compact ? [] : moduleControls).map(({axis, label, value, canAdd, canRemove, step}) => {
       const positions = {
@@ -217,13 +261,13 @@
         </foreignObject>`;
     }).join("");
     return `<svg viewBox="0 0 520 338" role="${interactive ? "group" : "img"}" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
-      <g class="model-geometry">${faces}</g>${handles}
+      <g class="model-geometry">${faces}${screws}</g>${handles}
     </svg>`;
   }
 
   function drilling(p, data) {
-    if (!data.holes.length && !p.supports) return "";
-    const sections = new Map();
+    const order = ["Sinistra", "Destra", "Alto", "Basso"];
+    const sections = new Map(order.map(face => [face, []]));
     for (const hole of data.holes) {
       if (!sections.has(hole.face)) sections.set(hole.face, []);
       sections.get(hole.face).push(hole);
@@ -238,11 +282,10 @@
       return [face === "Sinistra" || face === "Destra" ? p.height : p.width, p.depth,
         face === "Sinistra" || face === "Destra" ? "dall’alto" : "da sinistra", "dal fronte"];
     };
-    const order = ["Sinistra", "Destra", "Alto", "Basso", "Retro"];
     const rank = face => order.includes(face) ? order.indexOf(face) : order.length;
     const sectionsHtml = [...sections].sort(([a], [b]) => rank(a) - rank(b)).map(([face, holes]) => {
       const [width, depth, xLabel, yLabel] = faceSize(face);
-      const feet = face === "Basso" ? data.supportPoints.filter(point => point.face === "Basso") : [];
+      const feet = face === "Basso" ? data.supportPoints : [];
       const front = feet.length ? Math.min(0, ...feet.map(foot => foot.front)) : 0;
       const rear = feet.length ? Math.max(depth, ...feet.map(foot => foot.front + p.footLength)) : depth;
       const x = u => 24 + 272 * u / width;
@@ -254,22 +297,19 @@
       }).join("");
       const rows = holes.map(({ id, kind, u, v }, i) =>
         `<tr><td>${id ?? i + 1}</td><td>${kind}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("");
-      return `<div class="drill-face"><h4>${face}</h4>
+      const title = { Alto:"Sopra", Basso:"Sotto", Retro:"Giunzioni interne · vista posteriore" }[face] ?? face;
+      return `<div class="drill-face"><h4>${title}</h4>
         <svg viewBox="0 0 320 135" role="img" aria-label="${face}, ${holes.length} fori">
           ${footprints}
           <rect x="24" y="${y(0)}" width="272" height="${y(depth)-y(0)}" rx="3" fill="#dce7f0" fill-opacity=".82" stroke="#6283a0"/>
           ${positions}
           <text x="160" y="129" text-anchor="middle" class="svg-dim">${fmt(width)} mm</text>
           <text x="160" y="14" text-anchor="middle" class="svg-dim">Secondo asse ${fmt(depth)} mm</text>
-        </svg><table><thead><tr><th>Foro</th><th>Uso</th><th>U ${xLabel}</th><th>V ${yLabel}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        </svg>${rows ? `<table><thead><tr><th>Foro</th><th>Uso</th><th>U ${xLabel}</th><th>V ${yLabel}</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="hint">Nessun foro previsto.</p>'}</div>`;
     }).join("");
-  const mounts = data.supportPoints.filter(point => point.face === "Retro");
-  const mountTable = mounts.length ? `<div class="drill-face"><h4>Centri di montaggio sul retro</h4>
-    <table><thead><tr><th>Punto</th><th>Da sinistra (mm)</th><th>Dall’alto (mm)</th></tr></thead>
-    <tbody>${mounts.map(({ u, v }, i) => `<tr><td>${i + 1}</td><td>${fmt(u)}</td><td>${fmt(v)}</td></tr>`).join("")}</tbody></table></div>` : "";
-  return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello. Lo stesso codice P indica il foro del piede e il foro corrispondente sul fondo del telaio.</p>
-    <div class="drill-grid">${sectionsHtml}${mountTable}</div>
-      <p class="hint">Diametro e profondità dei prefori dipendono dalle viti scelte. Per staffe e sospensioni, adegua le posizioni al modello di ferramenta.</p></section>`;
+    return `<section class="drilling"><h3>Fori e viti</h3><p class="hint">Coordinate dei centri in mm. Sinistra e destra sono riferite al fronte del pannello.${data.supportPoints.length ? " Lo stesso codice P indica il foro del piede e il foro corrispondente nella vista Sotto." : ""}</p>
+      <div class="drill-grid">${sectionsHtml}</div>
+      <p class="hint">Diametro e profondità dei prefori dipendono dalle viti scelte.${p.type !== "autoportante" && p.supports ? " I fori di montaggio si tracciano sulla ferramenta effettiva." : ""}</p></section>`;
   }
 
   globalThis.PanelDraw = { technical, perspective, absorption, drilling };

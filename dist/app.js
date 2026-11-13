@@ -160,7 +160,7 @@
     el("remove-tile").disabled = !removed;
     el("tile-selection").textContent = tile
       ? `Lastra ${selectedTile + 1} · ${centimetres(tile.width, tile.height)}`
-      : "Seleziona una lastra nel 3D.";
+      : "Seleziona una lastra nel modello.";
     let rotationNote = "";
     if (tile && !rotated) rotationNote = "Qui la rotazione lascerebbe un vuoto o sovrapporrebbe le lastre.";
     if (rotated && rotated.tiles.length > details.perLayer) rotationNote = "La rotazione aggiungerà una lastra per completare il rettangolo.";
