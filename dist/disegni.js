@@ -67,11 +67,21 @@
       stackY += h;
       return layer;
     }).join("");
-    return `<svg viewBox="0 0 490 285" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati nello spessore">
+    const joints = [...p.carriers, ...p.braces].map(piece => {
+      const x = left + (p.thickness + (piece.axis === "x" ? piece.start : piece.line)) * scale;
+      const y = top + (p.thickness + (piece.axis === "x" ? piece.line : piece.start)) * scale;
+      const length = piece.length * scale;
+      const color = piece.level ? "#466b92" : "#a25024";
+      return `<g><title>${piece.level ? "Corrente posteriore" : "Rinforzo"} · ${fmt(piece.length)} mm</title>
+        <path d="M${x} ${y}${piece.axis === "x" ? "h" : "v"}${length}" stroke="${color}" stroke-width="3" stroke-dasharray="${piece.level ? "5 3" : "none"}"/></g>`;
+    }).join("");
+    const rear = p.depth - p.fillDepth;
+    return `<svg viewBox="0 0 490 285" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati e ${p.braces.length} rinforzi">
       <text x="180" y="24" text-anchor="middle" class="svg-label">DISPOSIZIONE DI UNO STRATO</text>
       <text x="410.5" y="24" text-anchor="middle" class="svg-label">SEZIONE</text>
       <rect x="${left}" y="${top}" width="${p.width * scale}" height="${p.height * scale}" fill="#ddaf79" stroke="#8b653e"/>
-      ${tileShapes}${stack}
+      ${tileShapes}${joints}${stack}
+      ${rear ? `<rect x="369" y="${stackY}" width="83" height="${rear * stackScale}" fill="#ddaf79" stroke="#8b653e"/>` : ""}
       <text x="180" y="265" text-anchor="middle" class="svg-dim">Vano ${fmt(data.innerWidth)} × ${fmt(data.innerHeight)} mm</text>
       <text x="410.5" y="265" text-anchor="middle" class="svg-dim">Spessore ${fmt(p.depth)} mm</text>
     </svg>`;
@@ -112,13 +122,23 @@
       const separation = Math.max(w,h) * .13;
       const { tiles, layerDepths } = data.absorption;
       const separated = tiles.length * layerDepths.length <= 180;
-      const depths = exploded && separated ? layerDepths : [d];
-      let z = exploded ? -separation * .45 : d;
+      const fillDepth = p.fillDepth;
+      const depths = exploded && separated ? layerDepths : [fillDepth];
+      let z = exploded ? -separation * .45 : fillDepth;
       for (const layerDepth of depths) {
         z -= layerDepth + (exploded ? separation / depths.length : 0);
         for (const tile of tiles) {
           add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,core);
         }
+      }
+      const reinforcement = ["#c58048","#a86638","#a45b30","#ac6a3d","#d69c67","#91542d"];
+      const carrier = ["#7f9db1","#648396","#627a8b","#6e8796","#91aebf","#627282"];
+      for (const piece of [...p.braces, ...p.carriers]) {
+        const horizontal = piece.axis === "x";
+        const x = t + (horizontal ? piece.start : piece.line - p.braceWidth / 2);
+        const y = t + (horizontal ? piece.line - p.braceWidth / 2 : piece.start);
+        add(x,y,fillDepth + piece.level*t,horizontal ? piece.length : p.braceWidth,
+          horizontal ? p.braceWidth : piece.length,t,piece.level ? carrier : reinforcement,1);
       }
       if (exploded) add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);
     } else {
@@ -134,32 +154,34 @@
     const left = Math.min(...all.map(v=>v.x)), right = Math.max(...all.map(v=>v.x));
     const top = Math.min(...all.map(v=>v.y)), bottom = Math.max(...all.map(v=>v.y));
     const interactive = moduleControls.length > 0;
-    const scale = Math.min((interactive ? 278 : 362)/(right-left),(interactive ? 190 : 265)/(bottom-top));
+    const scale = Math.min((interactive ? 245 : 362)/(right-left),(interactive ? 168 : 265)/(bottom-top));
     const screen = ({x,y}) => [
-      (interactive ? 216 : 260)+(x-(left+right)/2)*scale,
+      260+(x-(left+right)/2)*scale,
       169+(y-(top+bottom)/2)*scale,
     ];
     const faces = points.sort((a,b)=>a.layer-b.layer || b.depth-a.depth).map(face => {
       const vertices = face.v.map(v=>screen(v).map(n=>n.toFixed(2)).join(","));
       return `<polygon points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
     }).join("");
-    const handles = moduleControls.map(({axis, label, value, min, max, step}) => {
+    const handles = moduleControls.map(({axis, label, value, canAdd, canRemove, step}) => {
       const positions = {
-        columns: { anchor: [w,h/2,0], x: 386, y: 142, joint: [386,169] },
-        rows: { anchor: [w/2,0,0], x: 152, y: 10, joint: [215,68] },
-        stack: { anchor: [w/2,h,d/2], x: 152, y: 270, joint: [215,270] },
+        top: { anchor: [w/2,0,0], x: 203, y: 7, joint: [260,65] },
+        left: { anchor: [0,h/2,0], x: 5, y: 140, joint: [119,168] },
+        right: { anchor: [w,h/2,0], x: 401, y: 140, joint: [401,168] },
+        bottom: { anchor: [w/2,h,0], x: 203, y: 272, joint: [260,272] },
+        stack: { anchor: [w,h,d/2], x: 401, y: 272, joint: [401,280] },
       };
       const {anchor, x, y, joint} = positions[axis];
       const [ax, ay] = screen(project(...anchor));
       return `<path class="module-guide" d="M${ax} ${ay} L${joint[0]} ${joint[1]}"/>
         <circle class="module-anchor" cx="${ax}" cy="${ay}" r="3"/>
-        <foreignObject x="${x}" y="${y}" width="126" height="58">
+        <foreignObject x="${x}" y="${y}" width="114" height="58">
           <div class="module-handle" role="group" aria-label="${label}">
             <span>${label} · ${step} cm</span>
             <div>
-              <button type="button" data-axis="${axis}" data-change="-1" aria-label="Riduci ${label.toLowerCase()} di ${step} cm" ${value <= min ? "disabled" : ""}>−</button>
-              <output>${value}</output>
-              <button type="button" data-axis="${axis}" data-change="1" aria-label="Aumenta ${label.toLowerCase()} di ${step} cm" ${value >= max ? "disabled" : ""}>+</button>
+              <button type="button" data-axis="${axis}" data-change="-1" aria-label="Rimuovi ${axis === "stack" ? "uno strato" : "dal bordo " + label.toLowerCase()}" ${!canRemove ? "disabled" : ""}>−</button>
+              <output>${value ?? ""}</output>
+              <button type="button" data-axis="${axis}" data-change="1" aria-label="Aggiungi ${axis === "stack" ? "uno strato" : "al bordo " + label.toLowerCase()}" ${!canAdd ? "disabled" : ""}>+</button>
             </div>
           </div>
         </foreignObject>`;

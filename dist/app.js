@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { types, defaultStock, panel, restorePanel, panelDimensions, summarize } = PanelMath;
+  const { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, derive, summarize } = PanelMath;
   const { technical, perspective, absorption } = PanelDraw;
   const el = id => document.getElementById(id);
   const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -29,6 +29,7 @@
   const stockFields = [...document.querySelectorAll("[data-stock]")];
   const projectName = el("project");
   let view = "3d";
+  let addedOrientation = "upright";
   let data = null;
   let csvRows = [];
 
@@ -49,6 +50,7 @@
       else input.value = value;
     }
     el("module-row-label").firstElementChild.textContent = p.type === "cloud" ? "Lastre in lunghezza" : "Lastre in altezza";
+    el("uniform-grid").hidden = Boolean(p.tiles);
     el("feet").hidden = p.type !== "autoportante";
     el("remove").disabled = project.panels.length === 1;
     for (const button of el("types").children) button.setAttribute("aria-pressed", button.dataset.type === p.type);
@@ -67,21 +69,26 @@
     const p = panelDimensions(selected, project.stock);
     const details = data?.entries[project.selected]?.data;
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
-    const sideways = p.orientation === "sideways";
+    const sideways = addedOrientation === "sideways";
     const widthStep = sideways ? sheetHeight : sheetWidth;
     const heightStep = sideways ? sheetWidth : sheetHeight;
     const feet = p.type === "autoportante" && p.supports > 0;
     const controls = [
-      { axis: "rows", label: p.type === "cloud" ? "Lunghezza" : "Altezza", step: f(heightStep / 10), min: 1, max: 12 },
-      { axis: "columns", label: "Larghezza", step: f(widthStep / 10),
-        min: feet ? Math.max(1, Math.ceil((p.supports * p.footWidth - 2 * p.thickness) / widthStep)) : 1, max: 12 },
-      { axis: "stack", label: "Spessore", step: f(sheetDepth / 10), min: 1,
-        max: feet ? Math.min(12, Math.floor((p.footLength - p.wallGap - 1) / sheetDepth)) : 12 },
-    ].map(control => ({ ...control, value: p[control.axis] }));
+      ["top", "Sopra", heightStep], ["left", "Sinistra", widthStep],
+      ["right", "Destra", widthStep], ["bottom", "Sotto", heightStep],
+    ].map(([axis, label, step]) => ({
+      axis, label, step: f(step / 10),
+      canAdd: Boolean(editEdge(selected, project.stock, axis, 1, addedOrientation)),
+      canRemove: Boolean(editEdge(selected, project.stock, axis, -1, addedOrientation)),
+    }));
+    controls.push({
+      axis: "stack", label: "Strati", step: f(sheetDepth / 10), value: p.stack, canRemove: p.stack > 1,
+      canAdd: p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
+    });
     const active = document.activeElement?.closest("#preview button[data-axis]");
     const previousAxis = active?.dataset.axis;
     const previousChange = active?.dataset.change;
-    el("view-controls").hidden = view !== "3d";
+    for (const id of ["view-controls", "rotation-controls", "edit-hint", "edit-message"]) el(id).hidden = view !== "3d";
     let graphic = "<p>Correggi i dati per vedere l’anteprima.</p>";
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
@@ -100,6 +107,11 @@
     el("preview-sheet").textContent = centimetres(sheetWidth, sheetHeight, sheetDepth);
     el("preview-pattern").textContent = details
       ? `${f(details.perLayer)} per strato × ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"} · ${f(details.sheets)} per pannello` : "";
+    el("preview-reinforcement").textContent = p.braces.length
+      ? `${f(p.braces.length)} ${p.braces.length === 1 ? "rinforzo" : "rinforzi"} da 120 cm${p.carriers.length ? ` · ${f(p.carriers.length)} ${p.carriers.length === 1 ? "corrente posteriore" : "correnti posteriori"}` : ""}` : "";
+    el("preview-reinforcement").hidden = !p.braces.length;
+    el("reinforcement-legend").hidden = !p.braces.length;
+    el("carrier-legend").hidden = !p.carriers.length;
     el("fill-legend").hidden = view !== "fill" || !details;
   }
 
@@ -111,7 +123,7 @@
   }
 
   function drawResults() {
-    const { count, faceArea, wood, fabric, sheets, frameScrews, supportScrews, supports, entries } = data;
+    const { count, faceArea, wood, fabric, sheets, frameScrews, braceScrews, supportScrews, supports, entries } = data;
     const { stock } = project;
     const issues = [
       ...wood.flatMap(profile => profile.oversize.length
@@ -124,7 +136,7 @@
     const stats = [
       ["Legno", woodIncomplete ? "Da verificare" : `${f(woodTotal)} tavole`, "Per sezioni distinte"],
       ["Stoffa", fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m`, "Metri lineari sul rotolo"],
-      ["Viti", `${f(frameScrews + supportScrews)} pz`, "Telaio e supporti"],
+      ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Telaio, rinforzi e supporti"],
       ["Assorbente", `${f(sheets)} lastre`, "Stima per strati"],
     ];
     el("totals").innerHTML = stats.map(([label, value, detail]) =>
@@ -138,6 +150,7 @@
       ["Stoffa", `Rotolo utile ${f(stock.roll)} mm`, fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m lineari`, `${f(fabric.area)} m² netti · margine ${f(stock.waste)}%`],
       ["Assorbente", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)} mm`, `${f(sheets)} lastre`, "Lastre intere, conteggiate per strato"],
       ["Viti telaio", "Totale angoli", `${f(frameScrews)} pz`, "Misura da abbinare al giunto e al legno"],
+      ...(braceScrews ? [["Viti rinforzi", "4 per rinforzo o corrente", `${f(braceScrews)} pz`, "Due per estremità, dall’esterno"]] : []),
       ["Viti supporti", "Viti extra, esclusa la viteria dei kit", `${f(supportScrews)} pz`, "Valore impostato per ciascun gruppo"],
       ...Object.keys(types).filter(type => supports[type]).map(type => [
         "Supporti", types[type].support, `${f(supports[type])} pz`, type === "autoportante" ? "Piedi già inclusi nei tagli del legno" : "Ferramenta da scegliere per la posa",
@@ -179,7 +192,8 @@
     const steps = [
       ["Taglia il telaio", `Prepara 2 montanti da ${f(uprights.length)} mm e 2 traverse da ${f(rails.length)} mm. La sezione è ${f(p.depth)} × ${f(p.thickness)} mm.`],
       ["Assembla in squadra", `Tieni interi ${p.join === "vertical" ? "i montanti" : "le traverse"} e inserisci gli altri due pezzi fra loro. Controlla le diagonali e assembla con ${f(p.cornerScrews)} viti per angolo.`],
-      ["Riempi il vano", `Disponi le lastre intere in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.depth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
+      ["Riempi il vano", `Disponi le lastre intere in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.fillDepth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
+      ...(p.braces.length ? [["Fissa i rinforzi sul retro", `Installa ${f(p.braces.length)} rinforzi da 1200 × ${f(p.braceWidth)} × ${f(p.thickness)} mm nei giunti segnati in arancione. Fissa ogni pezzo con 4 viti dall’esterno, due a ogni estremità.${p.carriers.length ? " Nei punti interni fissa il rinforzo ai correnti posteriori in blu. Fissa ciascun corrente alla cornice con due viti a ogni estremità." : ""}${p.carriers.some(piece => piece.axis === "x") && p.carriers.some(piece => piece.axis === "y") ? " Agli incroci dei correnti usa incastri a mezzo legno per mantenerli sullo stesso piano." : ""}`]] : []),
       ["Rivesti il pannello", `Taglia il telo da ${f(wrap.width)} × ${f(wrap.height)} mm. Tendi il tessuto sul fronte e fissalo sul retro con un risvolto di ${f(p.wrap)} mm.${p.back ? ` Aggiungi il telo posteriore da ${f(p.width)} × ${f(p.height)} mm.` : ""}`],
       ["Prepara il montaggio", p.supports ? fixing : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
     ];
@@ -190,6 +204,7 @@
   }
 
   function refresh() {
+    el("edit-message").textContent = "";
     const selected = project.panels[project.selected];
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
     el("module-info").textContent = `Lastra ${centimetres(sheetWidth, sheetHeight, sheetDepth)} · Il telaio aggiunge ${f(2 * selected.thickness)} mm a larghezza e ${selected.type === "cloud" ? "lunghezza" : "altezza"}.`;
@@ -290,9 +305,24 @@
     if (!button || button.disabled) return;
     const p = project.panels[project.selected];
     const { axis, change } = button.dataset;
-    p[axis] += Number(change);
+    const delta = Number(change);
+    const edited = axis === "stack" ? { ...p, stack: p.stack + delta }
+      : editEdge(p, project.stock, axis, delta, addedOrientation);
+    if (!edited) return;
+    try {
+      derive(panelDimensions(edited, project.stock));
+    } catch (error) {
+      el("edit-message").textContent = error.message;
+      return;
+    }
+    project.panels[project.selected] = edited;
     syncFields();
     refresh();
+  });
+  el("added-orientation").addEventListener("change", event => {
+    addedOrientation = event.target.value;
+    el("edit-message").textContent = "";
+    draw();
   });
   for (const id of ["rotation", "exploded"]) el(id).addEventListener("input", draw);
   el("print").addEventListener("click", () => window.print());

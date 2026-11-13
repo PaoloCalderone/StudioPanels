@@ -8,6 +8,12 @@
   };
 
   const defaultStock = { board: 2400, kerf: 3, roll: 1600, waste: 8, rotate: true, sheetWidth: 600, sheetHeight: 1200, sheetDepth: 50 };
+  const edges = {
+    left: { axis: "x", along: "y", size: "width", span: "height", before: true },
+    right: { axis: "x", along: "y", size: "width", span: "height", before: false },
+    top: { axis: "y", along: "x", size: "height", span: "width", before: true },
+    bottom: { axis: "y", along: "x", size: "height", span: "width", before: false },
+  };
 
   function panel(type = "parete") {
     const spec = types[type];
@@ -38,12 +44,27 @@
     if (p.type === "autoportante" && p.supports) cuts.push({
       name: "Piedi", length: p.footLength, width: p.footWidth, thickness: p.footThickness, count: p.supports,
     });
+    for (const direction of ["x", "y"]) {
+      const braces = p.braces.filter(brace => brace.axis === direction);
+      if (braces.length) cuts.push({
+        name: direction === "x" ? "Rinforzi orizzontali" : "Rinforzi verticali",
+        length: braces[0].length, width: p.braceWidth, thickness: t, count: braces.length,
+      });
+    }
+    for (const axis of ["x", "y"]) {
+      const carriers = p.carriers.filter(carrier => carrier.axis === axis);
+      if (carriers.length) cuts.push({
+        name: axis === "x" ? "Correnti posteriori orizzontali" : "Correnti posteriori verticali",
+        length: carriers[0].length, width: p.braceWidth, thickness: t, count: carriers.length,
+      });
+    }
     const fabric = [{ name: "Fronte e bordi", width: w + 2 * (d + p.wrap), height: h + 2 * (d + p.wrap) }];
     if (p.back) fabric.push({ name: "Retro", width: w, height: h });
     return {
       cuts, fabric, innerWidth, innerHeight,
       area: w * h / 1e6,
       frameScrews: p.cornerScrews * 4,
+      braceScrews: 4 * (p.braces.length + p.carriers.length),
       supportScrews: p.supports * p.supportScrews,
     };
   }
@@ -112,13 +133,92 @@
   }
 
   function panelDimensions(p, stock) {
-    const rotated = p.orientation === "sideways";
+    const tiles = panelTiles(p, stock);
+    const { width, height } = tileBounds(tiles);
+    const braces = braceLayout(tiles, stock.sheetHeight);
+    const carriers = [];
+    for (const axis of ["x", "y"]) {
+      const span = axis === "x" ? height : width;
+      const positions = new Set(braces.filter(brace => brace.axis !== axis)
+        .flatMap(brace => [brace.start, brace.start + brace.length]).filter(value => value > 0 && value < span));
+      for (const line of positions) carriers.push({ axis, line, start: 0, length: axis === "x" ? width : height, level: 1 });
+    }
+    const fillDepth = p.stack * stock.sheetDepth;
     return {
       ...p,
-      width: p.columns * (rotated ? stock.sheetHeight : stock.sheetWidth) + 2 * p.thickness,
-      height: p.rows * (rotated ? stock.sheetWidth : stock.sheetHeight) + 2 * p.thickness,
-      depth: p.stack * stock.sheetDepth,
+      tiles, braces, carriers, fillDepth, braceWidth: Math.max(40, 2 * p.thickness),
+      width: width + 2 * p.thickness,
+      height: height + 2 * p.thickness,
+      depth: fillDepth + p.thickness * (Number(braces.length > 0) + Number(carriers.length > 0)),
     };
+  }
+
+  function tileBounds(tiles) {
+    return {
+      width: Math.max(...tiles.map(tile => tile.x + tile.width)),
+      height: Math.max(...tiles.map(tile => tile.y + tile.height)),
+    };
+  }
+
+  function tileSize(orientation, stock) {
+    return orientation === "sideways"
+      ? { width: stock.sheetHeight, height: stock.sheetWidth }
+      : { width: stock.sheetWidth, height: stock.sheetHeight };
+  }
+
+  function panelTiles(p, stock) {
+    if (p.tiles) return p.tiles;
+    const { width, height } = tileSize(p.orientation, stock);
+    const tiles = [];
+    for (let row = 0; row < p.rows; row++) {
+      for (let column = 0; column < p.columns; column++) {
+        tiles.push({ x: column * width, y: row * height, width, height });
+      }
+    }
+    return tiles;
+  }
+
+  function editEdge(p, stock, side, change, orientation) {
+    const tiles = panelTiles(p, stock);
+    const { axis, along, size, span, before } = edges[side];
+    const bounds = tileBounds(tiles);
+    if (change > 0) {
+      const added = tileSize(orientation, stock);
+      if (bounds[span] % added[span] || bounds[size] + added[size] > stock.sheetHeight * 12) return null;
+      const strip = Array.from({ length: bounds[span] / added[span] }, (_, i) => ({
+        ...added, [axis]: before ? 0 : bounds[size], [along]: i * added[span],
+      }));
+      const existing = before ? tiles.map(tile => ({ ...tile, [axis]: tile[axis] + added[size] })) : tiles;
+      return { ...p, tiles: [...existing, ...strip] };
+    }
+    const seams = [...new Set(tiles.map(tile => tile[axis]).filter(Boolean))].sort((a,b) => before ? a-b : b-a);
+    const seam = seams.find(value => !tiles.some(tile => tile[axis] < value && tile[axis] + tile[size] > value));
+    if (seam === undefined) return null;
+    const remaining = tiles.filter(tile => before ? tile[axis] >= seam : tile[axis] < seam);
+    return { ...p, tiles: before ? remaining.map(tile => ({ ...tile, [axis]: tile[axis] - seam })) : remaining };
+  }
+
+  function braceLayout(tiles, length) {
+    const braces = [];
+    for (const axis of ["x", "y"]) {
+      const along = axis === "x" ? "width" : "height";
+      const across = axis === "x" ? "y" : "x";
+      const thickness = axis === "x" ? "height" : "width";
+      const shortSides = new Set();
+      const key = (side, line, start) => `${side}:${line}:${start}`;
+      for (const tile of tiles) if (tile[along] * 2 === length) {
+        shortSides.add(key(0, tile[across], tile[axis]));
+        shortSides.add(key(1, tile[across] + tile[thickness], tile[axis]));
+      }
+      for (const tile of tiles) if (tile[along] === length) for (const side of [0, 1]) {
+        const line = tile[across] + side * tile[thickness];
+        const start = tile[axis];
+        if (shortSides.has(key(1-side,line,start)) && shortSides.has(key(1-side,line,start+length/2))) {
+          braces.push({ axis, line, start, length, level: 0 });
+        }
+      }
+    }
+    return braces;
   }
 
   function restorePanel(saved, stock) {
@@ -157,17 +257,7 @@
   }
 
   function absorptionLayout(p, stock) {
-    const { sheetWidth, sheetHeight, sheetDepth } = stock;
-    const rotated = p.orientation === "sideways";
-    const stepWidth = rotated ? sheetHeight : sheetWidth;
-    const stepHeight = rotated ? sheetWidth : sheetHeight;
-    const tiles = [];
-    for (let row = 0; row < p.rows; row++) {
-      for (let column = 0; column < p.columns; column++) {
-        tiles.push({ x: column * stepWidth, y: row * stepHeight, width: stepWidth, height: stepHeight });
-      }
-    }
-    return { tiles, layerDepths: Array(p.stack).fill(sheetDepth) };
+    return { tiles: p.tiles, layerDepths: Array(p.stack).fill(stock.sheetDepth) };
   }
 
   function summarize(panels, stock) {
@@ -186,6 +276,7 @@
       faceArea: sum(({ data }) => data.area),
       coreArea: sum(({ data }) => data.innerWidth * data.innerHeight / 1e6),
       frameScrews: sum(({ data }) => data.frameScrews),
+      braceScrews: sum(({ data }) => data.braceScrews),
       supportScrews: sum(({ data }) => data.supportScrews),
       sheets: sum(({ data }) => data.sheets),
       supports: Object.fromEntries(Object.keys(types).map(type => [type, sum(({ p }) => p.type === type ? p.supports : 0)])),
@@ -194,7 +285,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, restorePanel, panelDimensions, derive, summarize };
+  const api = { types, defaultStock, panel, restorePanel, panelDimensions, editEdge, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="calcoli.js?v=5" defer></script>
-  <script src="disegni.js?v=5" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script src="calcoli.js?v=6" defer></script>
+  <script src="disegni.js?v=6" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -52,12 +52,14 @@
           <fieldset>
             <legend>Dimensionamento a lastre intere</legend>
             <div id="module-fields">
+              <div id="uniform-grid">
               <div class="grid three">
                 <label>Lastre in larghezza<input type="number" data-panel="columns" min="1" max="12" step="1"></label>
                 <label id="module-row-label"><span>Lastre in altezza</span><input type="number" data-panel="rows" min="1" max="12" step="1"></label>
                 <label>Strati sovrapposti<input type="number" data-panel="stack" min="1" max="12" step="1"></label>
               </div>
               <label>Orientamento della lastra<select data-panel="orientation"><option value="upright">Lato corto in larghezza</option><option value="sideways">Lato lungo in larghezza</option></select></label>
+              </div>
               <p class="hint" id="module-info"></p>
             </div>
           </fieldset>
@@ -101,17 +103,26 @@
             <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
           </div>
         </div>
-        <div class="canvas" id="preview"></div>
         <div class="view-controls" id="view-controls">
+          <label>Orientamento nuove lastre
+            <select id="added-orientation"><option value="upright">60 × 120 cm</option><option value="sideways">120 × 60 cm · ruotata</option></select>
+          </label>
+        </div>
+        <div class="canvas" id="preview"></div>
+        <div class="view-controls" id="rotation-controls">
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
         </div>
+        <p class="hint" id="edit-hint">Il + completa un bordo con lastre intere. Cambia orientamento se il bordo non è divisibile per il lato della lastra.</p>
+        <p class="hint" id="edit-message" role="status"></p>
         <dl class="preview-footer" id="preview-footer">
-          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd></div>
+          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
           <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
         </dl>
         <div class="fill-legend" id="fill-legend">
           <span><i class="swatch whole"></i>Lastra intera</span>
+          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Rinforzo posteriore</span>
+          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Corrente posteriore</span>
         </div>
       </section>
     </section>

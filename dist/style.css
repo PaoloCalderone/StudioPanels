@@ -80,7 +80,7 @@ details[open] > summary { margin-bottom: 10px; }
 .module-anchor { fill: var(--green); }
 .module-handle { padding: 3px 5px; border: 1px solid #a8b9a7; border-radius: 8px; background: var(--white); text-align: center; }
 .module-handle > span { display: block; font-size: 12px; font-weight: 750; color: var(--green); white-space: nowrap; }
-.module-handle > div { display: grid; grid-template-columns: 37px 1fr 37px; align-items: center; }
+.module-handle > div { display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; }
 .module-handle button { display: grid; place-items: center; height: 29px; border: 0; border-radius: 5px; background: var(--green); color: white; font: 750 19px/1 system-ui, sans-serif; padding: 0; }
 .module-handle button[data-change="-1"] { background: var(--pale); color: var(--green); }
 .module-handle button:not(:disabled):hover { filter: brightness(1.17); }
@@ -96,6 +96,10 @@ details[open] > summary { margin-bottom: 10px; }
 .fill-legend span { display: flex; align-items: center; gap: 5px; }
 .swatch { width: 12px; height: 12px; border: 1px solid #596c47; border-radius: 2px; }
 .swatch.whole { background: #d2dfbb; }
+.swatch.reinforcement { background: #c58048; }
+.swatch.carrier { background: #7f9db1; }
+#added-orientation { width: auto; margin: 0; }
+#edit-message { color: #853d31; }
 #module-fields > label { margin-top: 8px; }
 .guide-drawings { display: grid; gap: 8px; align-content: start; }
 .svg-dim { fill: #273732; font: 600 11px system-ui, sans-serif; }
