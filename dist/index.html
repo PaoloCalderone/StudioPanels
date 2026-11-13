@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script src="calcoli.js?v=2" defer></script>
-  <script src="disegni.js?v=2" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="calcoli.js?v=3" defer></script>
+  <script src="disegni.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -103,12 +103,13 @@
         <div class="card-head">
           <h2 id="preview-title">Anteprima pannello</h2>
           <div class="segments view-tabs" aria-label="Vista pannello">
-            <button type="button" data-view="3d" aria-pressed="false">3D</button>
+            <button type="button" data-view="3d" aria-pressed="true">3D</button>
             <button type="button" data-view="technical" aria-pressed="false">Quote</button>
-            <button type="button" data-view="fill" aria-pressed="true">Lastre</button>
+            <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
           </div>
         </div>
         <div class="canvas" id="preview"></div>
+        <button type="button" class="button enable-3d-sizing" id="enable-3d-sizing" hidden>Adatta alle lastre intere per modificare in 3D</button>
         <div class="view-controls" id="view-controls">
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>

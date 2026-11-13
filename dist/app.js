@@ -25,7 +25,7 @@
   const panelFields = [...document.querySelectorAll("[data-panel]")];
   const stockFields = [...document.querySelectorAll("[data-stock]")];
   const projectName = el("project");
-  let view = "fill";
+  let view = "3d";
   let data = null;
   let csvRows = [];
 
@@ -60,16 +60,39 @@
   }
 
   function draw() {
-    const p = panelDimensions(project.panels[project.selected], project.stock);
+    const selected = project.panels[project.selected];
+    const p = panelDimensions(selected, project.stock);
     const details = data?.entries[project.selected]?.data;
+    const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
+    const sideways = p.orientation === "sideways";
+    const widthStep = sideways ? sheetHeight : sheetWidth;
+    const heightStep = sideways ? sheetWidth : sheetHeight;
+    const feet = p.type === "autoportante" && p.supports > 0;
+    const controls = p.sizing === "modules" ? [
+      { axis: "rows", label: p.type === "cloud" ? "Lunghezza" : "Altezza", step: f(heightStep / 10), min: 1, max: 12 },
+      { axis: "columns", label: "Larghezza", step: f(widthStep / 10),
+        min: feet ? Math.max(1, Math.ceil((p.supports * p.footWidth - 2 * p.thickness) / widthStep)) : 1, max: 12 },
+      { axis: "stack", label: "Spessore", step: f(sheetDepth / 10), min: 1,
+        max: feet ? Math.min(12, Math.floor((p.footLength - p.wallGap - 1) / sheetDepth)) : 12 },
+    ].map(control => ({ ...control, value: p[control.axis] })) : [];
+    const active = document.activeElement?.closest("#preview button[data-axis]");
+    const previousAxis = active?.dataset.axis;
+    const previousChange = active?.dataset.change;
     el("view-controls").hidden = view !== "3d";
+    el("enable-3d-sizing").hidden = view !== "3d" || p.sizing === "modules";
     let graphic = "<p>Correggi i dati per vedere l’anteprima.</p>";
     if (details) {
       if (view === "fill") graphic = absorption(p, details);
       else if (view === "technical") graphic = technical(p, details);
-      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked);
+      else graphic = perspective(p, details, Number(el("rotation").value), el("exploded").checked, controls);
     }
     el("preview").innerHTML = graphic;
+    if (previousAxis) {
+      const selector = `button[data-axis="${previousAxis}"]`;
+      const next = el("preview").querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
+        ?? el("preview").querySelector(`${selector}:enabled`);
+      next?.focus({ preventScroll: true });
+    }
     el("preview-title").textContent = view === "fill" ? "Lastre nel telaio" : "Anteprima pannello";
     const pattern = view === "fill" && details
       ? ` · ${f(details.perLayer)} per strato × ${f(details.layers)} strati = ${f(details.sheets)} lastre per pannello` : "";
@@ -269,6 +292,41 @@
     view = button.dataset.view;
     for (const other of document.querySelectorAll("[data-view]")) other.setAttribute("aria-pressed", other === button);
     draw();
+  });
+  el("preview").addEventListener("click", event => {
+    const button = event.target.closest("button[data-axis]");
+    if (!button || button.disabled) return;
+    const p = project.panels[project.selected];
+    const { axis, change } = button.dataset;
+    p[axis] += Number(change);
+    syncFields();
+    refresh();
+  });
+  el("enable-3d-sizing").addEventListener("click", () => {
+    const p = project.panels[project.selected];
+    const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
+    const sideways = p.orientation === "sideways";
+    const widthStep = sideways ? sheetHeight : sheetWidth;
+    const nearest = value => Math.max(1, Math.min(12, Math.round(value)));
+    const adapted = {
+      ...p, sizing: "modules",
+      columns: nearest((p.width - 2 * p.thickness) / widthStep),
+      rows: nearest((p.height - 2 * p.thickness) / (sideways ? sheetWidth : sheetHeight)),
+      stack: nearest(p.depth / sheetDepth),
+    };
+    if (p.type === "autoportante" && p.supports) {
+      adapted.columns = Math.max(adapted.columns, Math.ceil((p.supports * p.footWidth - 2 * p.thickness) / widthStep));
+      adapted.stack = Math.min(adapted.stack, Math.floor((p.footLength - p.wallGap - 1) / sheetDepth));
+      if (adapted.columns > 12 || adapted.stack < 1) {
+        el("error").textContent = "Per usare lastre intere, adatta prima le dimensioni dei piedi o il distacco dalla parete.";
+        el("error").hidden = false;
+        return;
+      }
+    }
+    project.panels[project.selected] = adapted;
+    syncFields();
+    refresh();
+    el("preview").querySelector("button:enabled")?.focus({ preventScroll: true });
   });
   for (const id of ["rotation", "exploded"]) el(id).addEventListener("input", draw);
   el("print").addEventListener("click", () => window.print());

@@ -77,21 +77,22 @@
     </svg>`;
   }
 
-  function perspective(p, data, rotation, exploded) {
+  function perspective(p, data, rotation, exploded, moduleControls = []) {
     const cloud = p.type === "cloud";
     const a = rotation * Math.PI / 180;
     const tilt = cloud ? .69 : .22;
     const points = [];
     const { width: w, height: h, depth: d, thickness: t } = p;
+    function project(x, y, z) {
+      const px = x-w/2, py = y-h/2, pz = z-d/2;
+      const z0 = cloud ? py : pz, y0 = cloud ? -pz : py;
+      const side = px*Math.cos(a)+z0*Math.sin(a);
+      const back = -px*Math.sin(a)+z0*Math.cos(a);
+      return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
+    }
     function add(x, y, z, width, height, depth, colors, layer = 0) {
       const vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
-        .map(([i,j,k]) => {
-          const px = x+i*width-w/2, py = y+j*height-h/2, pz = z+k*depth-d/2;
-          const z0 = cloud ? py : pz, y0 = cloud ? -pz : py;
-          const side = px*Math.cos(a)+z0*Math.sin(a);
-          const back = -px*Math.sin(a)+z0*Math.cos(a);
-          return { x:side, y:y0*Math.cos(tilt)+back*Math.sin(tilt), z:back*Math.cos(tilt)-y0*Math.sin(tilt) };
-        });
+        .map(([i,j,k]) => project(x+i*width,y+j*height,z+k*depth));
       const faces = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
       for (const [i, face] of faces.entries()) {
         const v = face.map(k => vertices[k]);
@@ -104,7 +105,7 @@
     const core = ["#c6d5aa","#b7c69a","#aab98f","#bac8a0","#dbe7c2","#a7b794"];
     const trimmedCore = ["#e4c894","#d7b985","#c7ab7a","#d1b37e","#f0d9ad","#c4a672"];
     const vert = p.join === "vertical";
-    if (exploded) {
+    if (exploded || moduleControls.length) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood);
@@ -112,16 +113,16 @@
       const separation = Math.max(w,h) * .13;
       const { tiles, layerDepths, sheetDepth } = data.absorption;
       const separated = tiles.length * layerDepths.length <= 180;
-      const depths = separated ? layerDepths : [d];
-      let z = -separation * .45;
+      const depths = exploded && separated ? layerDepths : [d];
+      let z = exploded ? -separation * .45 : d;
       for (const layerDepth of depths) {
-        z -= layerDepth + separation / depths.length;
+        z -= layerDepth + (exploded ? separation / depths.length : 0);
         for (const tile of tiles) {
           add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,
             tile.trimmed || (separated && layerDepth < sheetDepth) ? trimmedCore : core);
         }
       }
-      add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);
+      if (exploded) add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);
     } else {
       add(0,0,0,w,h,d,cloth);
     }
@@ -134,13 +135,39 @@
     const all = points.flatMap(f=>f.v);
     const left = Math.min(...all.map(v=>v.x)), right = Math.max(...all.map(v=>v.x));
     const top = Math.min(...all.map(v=>v.y)), bottom = Math.max(...all.map(v=>v.y));
-    const scale = Math.min(362/(right-left),265/(bottom-top));
+    const interactive = moduleControls.length > 0;
+    const scale = Math.min((interactive ? 278 : 362)/(right-left),(interactive ? 190 : 265)/(bottom-top));
+    const screen = ({x,y}) => [
+      (interactive ? 216 : 260)+(x-(left+right)/2)*scale,
+      169+(y-(top+bottom)/2)*scale,
+    ];
     const faces = points.sort((a,b)=>a.layer-b.layer || b.depth-a.depth).map(face => {
-      const vertices = face.v.map(v=>`${(260+(v.x-(left+right)/2)*scale).toFixed(2)},${(167+(v.y-(top+bottom)/2)*scale).toFixed(2)}`);
+      const vertices = face.v.map(v=>screen(v).map(n=>n.toFixed(2)).join(","));
       return `<polygon points="${vertices.join(" ")}" fill="${face.color}" stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05" stroke-linejoin="round"/>`;
     }).join("");
-    return `<svg viewBox="0 0 520 338" role="img" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
-      ${faces}
+    const handles = moduleControls.map(({axis, label, value, min, max, step}) => {
+      const positions = {
+        columns: { anchor: [w,h/2,0], x: 386, y: 142, joint: [386,169] },
+        rows: { anchor: [w/2,0,0], x: 152, y: 10, joint: [215,68] },
+        stack: { anchor: [w/2,h,d/2], x: 152, y: 270, joint: [215,270] },
+      };
+      const {anchor, x, y, joint} = positions[axis];
+      const [ax, ay] = screen(project(...anchor));
+      return `<path class="module-guide" d="M${ax} ${ay} L${joint[0]} ${joint[1]}"/>
+        <circle class="module-anchor" cx="${ax}" cy="${ay}" r="3"/>
+        <foreignObject x="${x}" y="${y}" width="126" height="58">
+          <div class="module-handle" role="group" aria-label="${label}">
+            <span>${label} · ${step} cm</span>
+            <div>
+              <button type="button" data-axis="${axis}" data-change="-1" aria-label="Riduci ${label.toLowerCase()} di ${step} cm" ${value <= min ? "disabled" : ""}>−</button>
+              <output>${value}</output>
+              <button type="button" data-axis="${axis}" data-change="1" aria-label="Aumenta ${label.toLowerCase()} di ${step} cm" ${value >= max ? "disabled" : ""}>+</button>
+            </div>
+          </div>
+        </foreignObject>`;
+    }).join("");
+    return `<svg viewBox="0 0 520 338" role="${interactive ? "group" : "img"}" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
+      ${faces}${handles}
     </svg>`;
   }
 

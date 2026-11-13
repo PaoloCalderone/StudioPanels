@@ -76,6 +76,16 @@ details[open] > summary { margin-bottom: 10px; }
 .canvas { display: grid; place-items: center; min-height: 305px; margin-top: 12px; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: radial-gradient(circle, #d0d9cf 1px, transparent 1.2px) 0 0 / 16px 16px, #edf0e8; }
 .canvas > svg { display: block; width: 100%; max-height: 430px; }
 .canvas > p { padding: 15px; }
+.module-guide { fill: none; stroke: #618470; stroke-width: 1.15; stroke-dasharray: 4 3; }
+.module-anchor { fill: var(--green); }
+.module-handle { padding: 3px 5px; border: 1px solid #a8b9a7; border-radius: 8px; background: var(--white); text-align: center; }
+.module-handle > span { display: block; font-size: 12px; font-weight: 750; color: var(--green); white-space: nowrap; }
+.module-handle > div { display: grid; grid-template-columns: 37px 1fr 37px; align-items: center; }
+.module-handle button { display: grid; place-items: center; height: 29px; border: 0; border-radius: 5px; background: var(--green); color: white; font: 750 19px/1 system-ui, sans-serif; padding: 0; }
+.module-handle button[data-change="-1"] { background: var(--pale); color: var(--green); }
+.module-handle button:not(:disabled):hover { filter: brightness(1.17); }
+.module-handle output { font-size: 14px; font-weight: 750; }
+.enable-3d-sizing { margin-top: 8px; white-space: normal; text-align: left; }
 .view-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
 .view-controls label { display: flex; align-items: center; gap: 7px; margin: 0; }
 .view-controls input[type=range] { width: 118px; }
