@@ -118,9 +118,7 @@ details[open] > summary { margin-bottom: 10px; }
 .guide-drawings { display: grid; gap: 8px; align-content: start; }
 .svg-dim { fill: #223e55; font: 600 11px system-ui, sans-serif; }
 .svg-label { fill: #375774; font: 700 9px system-ui, sans-serif; letter-spacing: 1.15px; }
-.alerts { position: sticky; top: 0; z-index: 10; border: 1px solid #cbb89d; border-radius: 8px; color: #68461f; background: #fff2de; padding: 9px 12px; margin-bottom: 10px; max-height: 26vh; overflow: auto; font-size: .84rem; }
-.alerts.has-error { color: #7d322a; background: #fcece8; border-color: #d5a197; }
-.alerts p + p { margin-top: 6px; }
+.alerts { position: sticky; top: 0; z-index: 10; border: 1px solid #d5a197; border-radius: 8px; color: #7d322a; background: #fcece8; padding: 9px 12px; margin-bottom: 10px; max-height: 26vh; overflow: auto; font-size: .84rem; }
 .touch-controls { display: none; }
 .drilling { margin-top: 14px; }
 .drill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 8px; margin: 9px 0; }

@@ -33,7 +33,6 @@
   let selectedTile = null;
   let data = null;
   let csvRows = [];
-  let notices = [];
   const compactPreview = matchMedia("(max-width: 850px)");
   if (compactPreview.matches) el("panel-form").querySelector("details").open = false;
 
@@ -43,10 +42,8 @@
 
   function showAlerts(error = "") {
     const alerts = el("alerts");
-    const messages = [...(error ? [error] : []), ...notices];
-    alerts.hidden = !messages.length;
-    alerts.classList.toggle("has-error", Boolean(error));
-    alerts.innerHTML = messages.map(message => `<p>${safe(message)}</p>`).join("");
+    alerts.hidden = !error;
+    alerts.textContent = error;
   }
 
   function save() {
@@ -170,8 +167,6 @@
   function drawResults() {
     const { count, faceArea, wood, fabric, sheets, frameScrews, braceScrews, supportScrews, supports, entries } = data;
     const { stock } = project;
-    notices = fabric.pieces.some(cuts => cuts.some(cut => cut.sewn))
-      ? [`Alcuni teli vanno cuciti per adattarsi al rotolo da ${f(stock.roll)} mm. Il piano include ${f(fabric.seam)} mm di margine per lato di cucitura.`] : [];
     showAlerts();
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
     el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
@@ -256,7 +251,6 @@
       drawResults();
     } catch (error) {
       data = null;
-      notices = [];
       showAlerts(error.message);
       el("results").hidden = true;
       el("print").disabled = true;
