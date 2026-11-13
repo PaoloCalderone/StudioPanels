@@ -55,7 +55,7 @@
     for (const axis of ["x", "y"]) {
       const carriers = p.carriers.filter(carrier => carrier.axis === axis);
       if (carriers.length) cuts.push({
-        name: axis === "x" ? "Correnti posteriori orizzontali" : "Correnti posteriori verticali",
+        name: axis === "x" ? "Correnti interni orizzontali" : "Correnti interni verticali",
         length: carriers[0].length, width: p.braceWidth, thickness: t, count: carriers.length,
       });
     }
@@ -76,17 +76,19 @@
   }
 
   function screwHoles(p, supportPoints) {
-    const { width: w, height: h, depth: d, thickness: t, braceWidth, fillDepth } = p;
+    const { width: w, height: h, depth: d, thickness: t } = p;
     const holes = [];
     const mm = value => Math.round(value * 10) / 10;
     const add = (face, kind, u, v) => holes.push({ face, kind, u: mm(u), v: mm(v) });
     const positions = (count, length, center = length / 2) => Array.from({ length: count }, (_, i) =>
       Math.round((center + (i + 1) * length / (count + 1) - length / 2) * 10) / 10);
     const vertical = p.join === "vertical";
+    const cornerDepths = positions(p.cornerScrews, d);
+    const braceDepths = cornerDepths.length >= 2 ? [cornerDepths[0], cornerDepths.at(-1)] : positions(2, d);
     for (const face of vertical ? ["Sinistra", "Destra"] : ["Alto", "Basso"]) {
       const span = vertical ? h : w;
       for (const u of [t / 2, span - t / 2]) {
-        for (const v of positions(p.cornerScrews, p.braces.length ? fillDepth : d)) add(face, "Angoli", u, v);
+        for (const v of cornerDepths) add(face, "Angoli", u, v);
       }
     }
     for (const piece of [...p.braces, ...p.carriers]) {
@@ -97,12 +99,10 @@
         const u = t + piece.line;
         if (point === 0 || point === span) {
           const face = horizontal ? (end ? "Destra" : "Sinistra") : (end ? "Basso" : "Alto");
-          for (const offset of [-braceWidth / 4, braceWidth / 4]) {
-            add(face, "Rinforzi", u + offset, fillDepth + (piece.level + .5) * t);
-          }
+          for (const v of braceDepths) add(face, "Rinforzi", u, v);
         } else {
-          const along = t + point + (end ? -1 : 1) * braceWidth / 4;
-          for (const offset of [-braceWidth / 4, braceWidth / 4]) {
+          const along = t + point + (end ? -1 : 1) * t / 4;
+          for (const offset of [-t / 4, t / 4]) {
             add("Retro", "Rinforzi", horizontal ? along : u + offset, horizontal ? u + offset : along);
           }
         }
@@ -242,10 +242,10 @@
     return {
       ...p,
       supports: p.type === "autoportante" && p.feetEnabled === false ? 0 : p.supports,
-      tiles, braces, carriers, fillDepth, braceWidth: Math.max(40, 2 * p.thickness),
+      tiles, braces, carriers, fillDepth, braceWidth: fillDepth,
       width: width + 2 * p.thickness,
       height: height + 2 * p.thickness,
-      depth: fillDepth + p.thickness * (Number(braces.length > 0) + Number(carriers.length > 0)),
+      depth: fillDepth,
     };
   }
 
@@ -423,7 +423,29 @@
   }
 
   function absorptionLayout(p, stock) {
-    return { tiles: p.tiles, layerDepths: Array(p.stack).fill(stock.sheetDepth) };
+    const parts = p.tiles.map(tile => [{ ...tile }]);
+    for (const beam of [...p.braces, ...p.carriers]) {
+      const horizontal = beam.axis === "x";
+      const x = horizontal ? beam.start : beam.line - p.thickness / 2;
+      const y = horizontal ? beam.line - p.thickness / 2 : beam.start;
+      const right = x + (horizontal ? beam.length : p.thickness);
+      const bottom = y + (horizontal ? p.thickness : beam.length);
+      for (const [index, pieces] of parts.entries()) {
+        parts[index] = pieces.flatMap(part => {
+          const pr = part.x + part.width, pb = part.y + part.height;
+          const l = Math.max(x, part.x), r = Math.min(right, pr);
+          const t = Math.max(y, part.y), b = Math.min(bottom, pb);
+          if (l >= r || t >= b) return [part];
+          return [
+            { x: part.x, y: part.y, width: part.width, height: t - part.y },
+            { x: part.x, y: b, width: part.width, height: pb - b },
+            { x: part.x, y: t, width: l - part.x, height: b - t },
+            { x: r, y: t, width: pr - r, height: b - t },
+          ].filter(piece => piece.width > 0 && piece.height > 0);
+        });
+      }
+    }
+    return { tiles: p.tiles, parts, layerDepths: Array(p.stack).fill(stock.sheetDepth) };
   }
 
   function summarize(panels, stock) {

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=11">
-  <script src="calcoli.js?v=13" defer></script>
-  <script src="disegni.js?v=13" defer></script>
-  <script src="app.js?v=13" defer></script>
+  <link rel="stylesheet" href="style.css?v=14">
+  <script src="calcoli.js?v=14" defer></script>
+  <script src="disegni.js?v=14" defer></script>
+  <script src="app.js?v=14" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -106,11 +106,6 @@
             <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
           </div>
         </div>
-        <div class="view-controls" id="view-controls">
-          <label>Orientamento nuove lastre
-            <select id="added-orientation"><option value="upright">60 × 120 cm</option><option value="sideways">120 × 60 cm · ruotata</option></select>
-          </label>
-        </div>
         <div class="canvas" id="preview"></div>
         <div id="touch-controls" class="touch-controls" hidden></div>
         <div id="drill-preview"></div>
@@ -123,10 +118,10 @@
         </div>
         <div class="view-controls" id="rotation-controls">
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
-          <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
+          <label>Vista esplosa <input type="range" id="exploded" min="0" max="100" value="0"></label>
+          <button type="button" class="button" id="reset-zoom" hidden>Ripristina zoom</button>
           <label class="check" id="preview-feet" hidden><input type="checkbox" data-panel="feetEnabled"> Piedi in legno</label>
         </div>
-        <p class="hint" id="edit-hint">Il + completa un bordo con lastre intere. Cambia orientamento se il bordo non è divisibile per il lato della lastra.</p>
         <p class="hint" id="fabric-limit"></p>
         <dl class="preview-footer" id="preview-footer">
           <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
@@ -134,8 +129,8 @@
         </dl>
         <div class="fill-legend" id="fill-legend">
           <span><i class="swatch whole"></i>Lastra intera</span>
-          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Rinforzo posteriore</span>
-          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Corrente posteriore</span>
+          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Rinforzo interno</span>
+          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Corrente interno</span>
         </div>
       </section>
     </section>

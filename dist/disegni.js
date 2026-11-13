@@ -54,7 +54,7 @@
   }
 
   function absorption(p, data) {
-    const { tiles, layerDepths } = data.absorption;
+    const { tiles, parts, layerDepths } = data.absorption;
     const scale = Math.min(282 / p.width, 205 / p.height);
     const left = 180 - p.width * scale / 2;
     const top = 140 - p.height * scale / 2;
@@ -64,9 +64,12 @@
       const w = width * scale, h = height * scale;
       const dimensions = `${fmt(width)} × ${fmt(height)} mm`;
       const label = w >= 62 && h >= 24 ? dimensions : w >= 21 && h >= 18 ? index + 1 : "";
-      return `<g><title>Lastra ${index + 1} · ${dimensions}</title>
-        <rect x="${px}" y="${py}" width="${w}" height="${h}" fill="#bed4e6" stroke="#5b7890" stroke-width=".85"/>
-        ${label ? `<text x="${px + w / 2}" y="${py + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${label}</text>` : ""}</g>`;
+      const shapes = parts[index].map(part =>
+        `<rect x="${left + (p.thickness + part.x) * scale}" y="${top + (p.thickness + part.y) * scale}"
+          width="${part.width * scale}" height="${part.height * scale}" fill="#bed4e6" stroke="#5b7890" stroke-width=".85"/>`).join("");
+      const shown = p.braces.length && label ? index + 1 : label;
+      return `<g><title>Lastra ${index + 1} · ${dimensions}</title>${shapes}
+        ${shown ? `<text x="${px + w / 2}" y="${py + h / 2}" text-anchor="middle" dominant-baseline="central" class="svg-dim">${shown}</text>` : ""}</g>`;
     }).join("");
     const stackScale = 180 / p.depth;
     let stackY = 50;
@@ -82,22 +85,20 @@
       const y = top + (p.thickness + (piece.axis === "x" ? piece.line : piece.start)) * scale;
       const length = piece.length * scale;
       const color = piece.level ? "#466b92" : "#a25024";
-      return `<g><title>${piece.level ? "Corrente posteriore" : "Rinforzo"} · ${fmt(piece.length)} mm</title>
+      return `<g><title>${piece.level ? "Corrente interno" : "Rinforzo"} · ${fmt(piece.length)} mm</title>
         <path d="M${x} ${y}${piece.axis === "x" ? "h" : "v"}${length}" stroke="${color}" stroke-width="3" stroke-dasharray="${piece.level ? "5 3" : "none"}"/></g>`;
     }).join("");
-    const rear = p.depth - p.fillDepth;
     return `<svg viewBox="0 0 490 285" role="img" aria-label="Disposizione di ${tiles.length} lastre per strato, ${layerDepths.length} strati e ${p.braces.length} rinforzi">
       <text x="180" y="24" text-anchor="middle" class="svg-label">DISPOSIZIONE DI UNO STRATO</text>
       <text x="410.5" y="24" text-anchor="middle" class="svg-label">SEZIONE</text>
       <rect x="${left}" y="${top}" width="${p.width * scale}" height="${p.height * scale}" fill="#ddaf79" stroke="#8b653e"/>
       ${tileShapes}${joints}${stack}
-      ${rear ? `<rect x="369" y="${stackY}" width="83" height="${rear * stackScale}" fill="#ddaf79" stroke="#8b653e"/>` : ""}
       <text x="180" y="265" text-anchor="middle" class="svg-dim">Vano ${fmt(data.innerWidth)} × ${fmt(data.innerHeight)} mm</text>
       <text x="410.5" y="265" text-anchor="middle" class="svg-dim">Spessore ${fmt(p.depth)} mm</text>
     </svg>`;
   }
 
-  function perspective(p, data, rotation, exploded, moduleControls = [], selectedTile = null, compact = false) {
+  function perspective(p, data, rotation, explosion, moduleControls = [], selectedTile = null, compact = false) {
     const cloud = p.type === "cloud";
     const a = rotation * Math.PI / 180;
     const tilt = cloud ? .69 : .22;
@@ -125,33 +126,34 @@
     const core = ["#9fbdd5","#8ba9c0","#7697b1","#8babc4","#bad2e5","#7599b4"];
     const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
-    if (exploded || moduleControls.length) {
+    if (explosion || moduleControls.length) {
       add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood);
       add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood);
       add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood);
-      const separation = Math.max(w,h) * .13;
-      const { tiles, layerDepths } = data.absorption;
-      const separated = tiles.length * layerDepths.length <= 180;
+      const separation = Math.max(w,h) * .16 * explosion;
+      const { parts, layerDepths } = data.absorption;
+      const separated = parts.flat().length * layerDepths.length <= 180;
       const fillDepth = p.fillDepth;
-      const depths = exploded && separated ? layerDepths : [fillDepth];
-      let z = exploded ? -separation * .45 : fillDepth;
+      const depths = explosion && separated ? layerDepths : [fillDepth];
+      let z = fillDepth;
       for (const layerDepth of depths) {
-        z -= layerDepth + (exploded ? separation / depths.length : 0);
-        tiles.forEach((tile, index) => {
-          add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
+        z -= layerDepth + separation / depths.length;
+        parts.forEach((pieces, index) => {
+          for (const tile of pieces) {
+            add(t + tile.x,t + tile.y,z,tile.width,tile.height,layerDepth,index === selectedTile ? highlighted : core,0,index);
+          }
         });
       }
       const reinforcement = ["#c58048","#a86638","#a45b30","#ac6a3d","#d69c67","#91542d"];
       const carrier = ["#7f9db1","#648396","#627a8b","#6e8796","#91aebf","#627282"];
       for (const piece of [...p.braces, ...p.carriers]) {
         const horizontal = piece.axis === "x";
-        const x = t + (horizontal ? piece.start : piece.line - p.braceWidth / 2);
-        const y = t + (horizontal ? piece.line - p.braceWidth / 2 : piece.start);
-        add(x,y,fillDepth + piece.level*t,horizontal ? piece.length : p.braceWidth,
-          horizontal ? p.braceWidth : piece.length,t,piece.level ? carrier : reinforcement,1);
+        const x = t + (horizontal ? piece.start : piece.line - t / 2);
+        const y = t + (horizontal ? piece.line - t / 2 : piece.start);
+        add(x,y,0,horizontal ? piece.length : t,horizontal ? t : piece.length,d,piece.level ? carrier : reinforcement);
       }
-      if (exploded) add(0,0,z-separation,w,h,Math.max(5,d*.06),cloth,1);
+      if (explosion) add(0,0,z-separation * .8,w,h,Math.max(5,d*.06),cloth,1);
     } else {
       add(0,0,0,w,h,d,cloth);
     }
@@ -215,7 +217,7 @@
         </foreignObject>`;
     }).join("");
     return `<svg viewBox="0 0 520 338" role="${interactive ? "group" : "img"}" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
-      ${faces}${handles}
+      <g class="model-geometry">${faces}</g>${handles}
     </svg>`;
   }
 
