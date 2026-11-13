@@ -18,7 +18,10 @@
       project = {
         ...project, ...saved,
         panels: saved.panels.map(p => ({ ...panel(p.type), sizing: "manual", ...p })),
-        stock: { ...defaultStock, ...saved.stock },
+        stock: {
+          ...defaultStock, ...saved.stock,
+          sheetWidth: defaultStock.sheetWidth, sheetHeight: defaultStock.sheetHeight, sheetDepth: defaultStock.sheetDepth,
+        },
       };
     }
   } catch { /* The page works with browser storage disabled. */ }
@@ -30,6 +33,7 @@
   let csvRows = [];
 
   const dimension = p => `${f(p.width)} × ${f(p.height)} × ${f(p.depth)}`;
+  const centimetres = (...values) => values.map(value => f(value / 10)).join(" × ") + " cm";
   const group = p => p.name.trim() || types[p.type].label;
 
   function save() {
@@ -94,9 +98,10 @@
       next?.focus({ preventScroll: true });
     }
     el("preview-title").textContent = view === "fill" ? "Lastre nel telaio" : "Anteprima pannello";
-    const pattern = view === "fill" && details
-      ? ` · ${f(details.perLayer)} per strato × ${f(details.layers)} strati = ${f(details.sheets)} lastre per pannello` : "";
-    el("preview-footer").textContent = `${group(p)} · ${dimension(p)} mm · ${f(p.quantity)} pz${pattern}`;
+    el("preview-exterior").textContent = centimetres(p.width, p.height, p.depth);
+    el("preview-sheet").textContent = centimetres(sheetWidth, sheetHeight, sheetDepth);
+    el("preview-pattern").textContent = details
+      ? `${f(details.perLayer)} per strato × ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"} · ${f(details.sheets)} per pannello` : "";
     el("fill-legend").hidden = view !== "fill" || !details;
     el("trimmed-legend").hidden = !details?.absorption.sizes.some(size => size.trimmed)
       && !details?.absorption.layerDepths.some(depth => depth < project.stock.sheetDepth);

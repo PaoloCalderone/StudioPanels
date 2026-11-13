@@ -89,7 +89,10 @@ details[open] > summary { margin-bottom: 10px; }
 .view-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
 .view-controls label { display: flex; align-items: center; gap: 7px; margin: 0; }
 .view-controls input[type=range] { width: 118px; }
-.preview-footer { padding-top: 9px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.preview-footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 7px; margin: 10px 0 0; }
+.preview-footer > div { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--pale); }
+.preview-footer dt, .preview-footer .preview-pattern { color: var(--muted); font-size: .74rem; font-weight: 600; }
+.preview-footer dd { margin: 0; color: var(--green); font-size: 1rem; font-weight: 750; }
 .fill-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 7px; color: var(--muted); font-size: .78rem; }
 .fill-legend span { display: flex; align-items: center; gap: 5px; }
 .swatch { width: 12px; height: 12px; border: 1px solid #596c47; border-radius: 2px; }

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script src="calcoli.js?v=3" defer></script>
   <script src="disegni.js?v=3" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -114,7 +114,10 @@
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
         </div>
-        <div class="preview-footer" id="preview-footer"></div>
+        <dl class="preview-footer" id="preview-footer">
+          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd></div>
+          <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
+        </dl>
         <div class="fill-legend" id="fill-legend">
           <span><i class="swatch whole"></i>Lastra intera</span>
           <span id="trimmed-legend"><i class="swatch trimmed"></i>Lastra da rifilare</span>
@@ -135,9 +138,6 @@
             <label>Taglio lama (mm)<input type="number" data-stock="kerf" min="0" max="15" step="1"></label>
             <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
             <label>Margine stoffa (%)<input type="number" data-stock="waste" min="0" max="100" step="1"></label>
-            <label>Larghezza lastra (mm)<input type="number" data-stock="sheetWidth" min="100" max="4000" step="1"></label>
-            <label>Lunghezza lastra (mm)<input type="number" data-stock="sheetHeight" min="100" max="4000" step="1"></label>
-            <label>Spessore lastra (mm)<input type="number" data-stock="sheetDepth" min="5" max="400" step="1"></label>
           </div>
           <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
         </details>
