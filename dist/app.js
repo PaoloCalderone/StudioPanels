@@ -62,9 +62,13 @@
       if (input.type === "checkbox") input.checked = value;
       else input.value = value;
     }
+    el("preview-feet").querySelector("input").checked = p.feetEnabled && p.supports > 0;
     el("module-row-label").firstElementChild.textContent = p.type === "cloud" ? "Lastre in lunghezza" : "Lastre in altezza";
     el("uniform-grid").hidden = Boolean(p.tiles);
-    el("feet").hidden = p.type !== "autoportante";
+    const feetDisabled = p.type === "autoportante" && !p.feetEnabled;
+    el("feet").hidden = p.type !== "autoportante" || feetDisabled;
+    el("mounting-options").hidden = feetDisabled;
+    el("preview-feet").hidden = p.type !== "autoportante";
     for (const button of document.querySelectorAll("[data-quantity]")) {
       button.disabled = button.dataset.quantity === "-1" ? p.quantity <= 1 : p.quantity >= 200;
     }
@@ -230,7 +234,9 @@
       ["Riempi il vano", `Disponi le lastre intere in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.fillDepth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
       ...(p.braces.length ? [["Fissa i rinforzi sul retro", `Installa ${f(p.braces.length)} rinforzi da 1200 × ${f(p.braceWidth)} × ${f(p.thickness)} mm nei giunti segnati in arancione. Fissa ogni pezzo con 4 viti dall’esterno, due a ogni estremità.${p.carriers.length ? " Nei punti interni fissa il rinforzo ai correnti posteriori in blu. Fissa ciascun corrente alla cornice con due viti a ogni estremità." : ""}${p.carriers.some(piece => piece.axis === "x") && p.carriers.some(piece => piece.axis === "y") ? " Agli incroci dei correnti usa incastri a mezzo legno per mantenerli sullo stesso piano." : ""}`]] : []),
       ["Rivesti il pannello", `Usa i tagli di stoffa in distinta per coprire fronte, bordi e retro. Ripiega il tessuto sul retro con un risvolto di ${f(p.wrap)} mm.${details.fabric.some(cut => cut.sewn) ? " Unisci i teli numerati con una cucitura da 15 mm per lembo." : ""}`],
-      ["Prepara il montaggio", p.supports ? fixing : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
+      ["Prepara il montaggio", p.supports ? fixing : p.type === "autoportante"
+        ? "Prevedi un appoggio o un fissaggio adeguato prima di mettere il pannello in verticale."
+        : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
     ];
     return `<article class="card guide"><div class="guide-header"><h3>${safe(group(p))}</h3>
       <p>${f(p.quantity)} pz</p></div>
@@ -312,8 +318,9 @@
       }
       field.removeAttribute("aria-invalid");
       target[property] = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
+      if (property === "feetEnabled" && field.checked && target.supports === 0) target.supports = types.autoportante.supports;
       if (["columns", "rows", "orientation"].includes(property)) selectedTile = null;
-      if (property === "quantity") syncFields();
+      if (["quantity", "feetEnabled", "supports"].includes(property)) syncFields();
       refresh();
     });
     field.addEventListener("blur", () => {

@@ -20,7 +20,7 @@
     return {
       type, quantity: 1, thickness: 20, join: "vertical",
       wrap: 45, cornerScrews: 2, supports: spec.supports,
-      supportScrews: spec.screws, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
+      supportScrews: spec.screws, feetEnabled: true, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
       columns: 1, rows: 1, stack: 1, orientation: "upright",
     };
   }
@@ -221,10 +221,6 @@
     const vertical = tiles.filter(tile => tile.height > tile.width);
     const joins = new Set(vertical.filter(tile => vertical.some(other =>
       other.x === tile.x && other.y === tile.y + tile.height)).map(tile => tile.y + tile.height));
-    if (!joins.size && !braces.some(piece => piece.axis === "x")) {
-      const adjacent = vertical.find(tile => vertical.some(other => other.y === tile.y && other.x === tile.x + tile.width));
-      if (adjacent) joins.add(adjacent.y + adjacent.height / 2);
-    }
     for (const line of joins) {
       if (braces.some(piece => piece.axis === "x" && piece.line === line)) continue;
       braces.push({ axis: "x", line, start: 0, length: width, level: 0, support: true });
@@ -239,6 +235,7 @@
     const fillDepth = p.stack * stock.sheetDepth;
     return {
       ...p,
+      supports: p.type === "autoportante" && p.feetEnabled === false ? 0 : p.supports,
       tiles, braces, carriers, fillDepth, braceWidth: Math.max(40, 2 * p.thickness),
       width: width + 2 * p.thickness,
       height: height + 2 * p.thickness,
@@ -393,7 +390,7 @@
       p.thickness = defaults.thickness;
     }
     p.stack = nearest(depth / sheetDepth);
-    const feet = p.type === "autoportante" && p.supports;
+    const feet = p.type === "autoportante" && p.feetEnabled !== false && p.supports;
     if (feet) {
       const maxStack = Math.floor((p.footLength - p.wallGap - 1) / sheetDepth);
       p.stack = Math.min(p.stack, Math.max(1, maxStack));

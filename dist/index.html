@@ -6,9 +6,9 @@
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
   <link rel="stylesheet" href="style.css?v=11">
-  <script src="calcoli.js?v=10" defer></script>
+  <script src="calcoli.js?v=12" defer></script>
   <script src="disegni.js?v=10" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -78,7 +78,7 @@
           </details>
           <details>
             <summary>Supporti e montaggio</summary>
-            <div class="grid two">
+            <div class="grid two" id="mounting-options">
               <label>Supporti per pannello<input type="number" data-panel="supports" min="0" max="24" step="1"></label>
               <label>Viti extra per supporto<input type="number" data-panel="supportScrews" min="0" max="24" step="1"></label>
             </div>
@@ -124,6 +124,7 @@
         <div class="view-controls" id="rotation-controls">
           <label>Rotazione <input type="range" id="rotation" min="-55" max="55" value="24"></label>
           <label class="check"><input type="checkbox" id="exploded"> Vista esplosa</label>
+          <label class="check" id="preview-feet" hidden><input type="checkbox" data-panel="feetEnabled"> Piedi in legno</label>
         </div>
         <p class="hint" id="edit-hint">Il + completa un bordo con lastre intere. Cambia orientamento se il bordo non è divisibile per il lato della lastra.</p>
         <dl class="preview-footer" id="preview-footer">
