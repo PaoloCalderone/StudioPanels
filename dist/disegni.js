@@ -32,8 +32,8 @@
         + (p.wallGap ? measure(rear,y-10,wall,y-10,p.wallGap) : "");
     })() : "";
     return `<svg viewBox="0 0 474 264" role="img" aria-label="Disegno quotato del telaio e della vista laterale, in millimetri">
-      <text class="svg-label" x="144" y="23" text-anchor="middle">${p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO"}</text>
-      <text class="svg-label" x="386" y="23" text-anchor="middle">${foot ? "LATO E DISTACCO" : "VISTA LATERALE"}</text>
+      <text class="svg-label" x="144" y="15" text-anchor="middle">${p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO"}</text>
+      <text class="svg-label" x="386" y="15" text-anchor="middle">${foot ? "LATO E DISTACCO" : "VISTA LATERALE"}</text>
       ${inner}${frame}
       ${measure(x,y+h+19,x+w,y+h+19,width)}
       ${measure(x-19,y,x-19,y+h,height,true)}
@@ -81,7 +81,7 @@
     }
     if (p.type === "autoportante") {
       for (let i = 0; i < p.supports; i++) {
-        const position = (w-p.footWidth) * (i+1)/(p.supports+1);
+        const position = w * (i+.5)/p.supports - p.footWidth/2;
         add(position,h,d+p.wallGap-p.footLength,p.footWidth,p.footThickness,p.footLength,wood);
       }
     }

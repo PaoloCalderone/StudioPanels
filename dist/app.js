@@ -82,7 +82,7 @@
     ];
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
     const woodIncomplete = wood.some(profile => profile.oversize.length);
-    el("summary").textContent = `${f(count)} pannelli · ${f(faceArea)} m² di superficie frontale`;
+    el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
     const stats = [
       ["Legno", woodIncomplete ? "Da verificare" : `${f(woodTotal)} tavole`, "Per sezioni distinte"],
       ["Stoffa", fabric.oversize.length ? "Da verificare" : `${f(fabric.purchase)} m`, "Metri lineari sul rotolo"],
