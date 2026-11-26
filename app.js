@@ -2,10 +2,8 @@
   "use strict";
 
   const { types, defaultStock, panel, restorePanel, panelDimensions, fitsFabricWidth, editEdge, rotateTile, removeTile, derive, summarize } = PanelMath;
-  const { technical, perspective, absorption, drilling } = PanelDraw;
+  const { technical, perspective, absorption, drilling, dimensions, number: f, cm, drawingScale, layoutDrawings } = PanelDraw;
   const el = id => document.getElementById(id);
-  const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
-  const f = n => format.format(n);
   const safe = str => String(str).replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
@@ -29,17 +27,46 @@
   const panelFields = [...document.querySelectorAll("[data-panel]")];
   const stockFields = [...document.querySelectorAll("[data-stock]")];
   const projectName = el("project");
+  const initialYaw = 24;
   let view = "3d";
   let zoom = 1;
+  let yaw = initialYaw;
+  let pitch = 0;
+  let panX = 0;
+  let panY = 0;
   let selectedTile = null;
   let data = null;
+  let technicalScale;
   let csvRows = [];
-  const compactPreview = matchMedia("(max-width: 850px)");
-  if (compactPreview.matches) el("panel-form").querySelector("details").open = false;
+  let printing = false;
+  if (matchMedia("(max-width: 850px)").matches) el("panel-form").querySelector("details").open = false;
 
-  const dimension = p => `${f(p.width)} × ${f(p.height)} × ${f(p.depth)}`;
-  const centimetres = (...values) => values.map(value => f(value / 10)).join(" × ") + " cm";
-  const group = p => `${types[p.type].label} · ${dimension(p)} mm`;
+  const panelSize = p => dimensions(p.width, p.height, p.depth);
+  const group = p => `${types[p.type].label} · ${panelSize(p)}`;
+  const fabricSize = cut => dimensions(cut.across, cut.along, null);
+  const stockSize = (length, profile) => dimensions(length, profile.thickness, profile.width);
+  const cutSize = ({ length, width, thickness, axis }) => {
+    if (axis === "y") return dimensions(thickness, length, width);
+    if (axis === "z") return dimensions(width, thickness, length);
+    return dimensions(length, thickness, width);
+  };
+  const toField = (field, value) => field.hasAttribute("data-cm") ? value / 10 : value;
+  const sizeOrder = "Base × altezza × profondità (cm)";
+  const fabricDepth = "Il trattino indica che lo spessore della stoffa è da definire.";
+
+  function arrangeDrawings() {
+    layoutDrawings([...document.querySelectorAll("svg.assembly, svg.drill-drawing")], el("preview").clientWidth, printing);
+  }
+
+  let pageWidth;
+  const drawingsObserver = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width === pageWidth) return;
+    pageWidth = width;
+    if (view === "3d" && !printing) draw();
+    arrangeDrawings();
+  });
+  drawingsObserver.observe(document.querySelector("main"));
 
   function showAlerts(error = "") {
     const alerts = el("alerts");
@@ -52,7 +79,7 @@
   }
 
   function fabricLimitMessage(p) {
-    return `Il lato corto del telaio (${f(Math.min(p.width, p.height) / 10)} cm) supera la larghezza utile della stoffa (${f(project.stock.roll / 10)} cm).`;
+    return `Il lato corto del telaio (${dimensions(Math.min(p.width, p.height))}) supera la larghezza utile della stoffa (${dimensions(project.stock.roll)}).`;
   }
 
   function exceedsFabricLimit(before, after) {
@@ -71,15 +98,11 @@
     for (const input of [...panelFields, ...stockFields]) {
       const value = input.dataset.panel ? p[input.dataset.panel] : project.stock[input.dataset.stock];
       if (input.type === "checkbox") input.checked = value;
-      else input.value = value;
+      else input.value = toField(input, value);
     }
-    el("preview-feet").querySelector("input").checked = p.feetEnabled && p.supports > 0;
-    el("module-row-label").firstElementChild.textContent = p.type === "cloud" ? "Lastre in lunghezza" : "Lastre in altezza";
+    el("module-row-label").firstElementChild.textContent = p.type === "cloud" ? "Lastre in altezza (pianta)" : "Lastre in altezza";
     el("uniform-grid").hidden = Boolean(p.tiles);
-    const feetDisabled = p.type === "autoportante" && !p.feetEnabled;
-    el("feet").hidden = p.type !== "autoportante" || feetDisabled;
-    el("mounting-options").hidden = feetDisabled;
-    el("preview-feet").hidden = p.type !== "autoportante";
+    el("feet").hidden = p.type !== "autoportante" || !p.supports;
     for (const button of document.querySelectorAll("[data-quantity]")) {
       button.disabled = button.dataset.quantity === "-1" ? p.quantity <= 1
         : p.quantity >= 200 || !fitsFabricWidth(panelDimensions(p, project.stock), project.stock);
@@ -93,7 +116,7 @@
       const label = `${types[p.type].label} ${i + 1}`;
       return `<div class="panel-row">
         <button type="button" data-index="${i}" aria-pressed="${i === project.selected}">
-          <span><strong>${types[p.type].label}</strong><small>${dimension(dimensions)} mm</small></span>
+          <span><strong>${types[p.type].label}</strong><small>${panelSize(dimensions)}</small></span>
         </button>
         <div class="row-quantity">
           <button type="button" data-row="${i}" data-delta="-1" aria-label="Riduci quantità ${label}" ${p.quantity <= 1 ? "disabled" : ""}>−</button>
@@ -122,8 +145,8 @@
 
   function renderZoom() {
     el("preview").querySelector(".model-geometry")?.setAttribute("transform",
-      `translate(260 169) scale(${zoom}) translate(-260 -169)`);
-    el("reset-zoom").hidden = view !== "3d" || zoom === 1;
+      `translate(${260 + panX} ${169 + panY}) scale(${zoom}) translate(-260 -169)`);
+    el("reset-zoom").hidden = view !== "3d" || (zoom === 1 && yaw === initialYaw && pitch === 0 && !panX && !panY);
   }
 
   function draw() {
@@ -133,6 +156,11 @@
     const details = data?.entries[project.selected]?.data;
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
     const feet = p.type === "autoportante" && p.supports > 0;
+    const footLength = el("foot-length");
+    const footNote = el("foot-length-note");
+    if (document.activeElement !== footLength) footLength.value = toField(footLength, p.footLength);
+    footNote.hidden = !feet || p.footLength === selected.footLength;
+    footNote.textContent = `Profondità regolata a ${dimensions(p.footLength)}. Davanti al pannello il piede sporge di ${dimensions(p.footThickness)}.`;
     let blockedEdge = false;
     const controls = [
       ["top", "Sopra"], ["left", "Sinistra"], ["right", "Destra"], ["bottom", "Sotto"],
@@ -141,15 +169,14 @@
       const horizontal = axis === "left" || axis === "right";
       const step = horizontal === (orientation === "sideways") ? sheetHeight : sheetWidth;
       blockedEdge ||= blocked;
-      return { axis, label, step: f(step / 10), canAdd: Boolean(candidate),
+      return { axis, label, step: cm(step), canAdd: Boolean(candidate),
         canRemove: Boolean(editEdge(selected, project.stock, axis, -1, selected.orientation)) };
     });
     controls.push({
-      axis: "stack", label: "Strati", step: f(sheetDepth / 10), value: p.stack, canRemove: p.stack > 1,
-      canAdd: fitsFabricWidth(p, project.stock) && p.stack < 12 && (!feet || p.footLength > p.depth + sheetDepth + p.wallGap),
+      axis: "stack", label: "Strati", step: cm(sheetDepth), value: p.stack, canRemove: p.stack > 1,
+      canAdd: fitsFabricWidth(p, project.stock) && p.stack < 12,
     });
     const explosion = Number(el("exploded").value) / 100;
-    const separateControls = compactPreview.matches || explosion > 0;
     const active = document.activeElement?.closest("#viewer button[data-axis]");
     const previousAxis = active?.dataset.axis;
     const previousChange = active?.dataset.change;
@@ -161,7 +188,7 @@
     el("rotate-tile").disabled = !rotated || Boolean(blockedRotation);
     el("remove-tile").disabled = !removed;
     el("tile-selection").textContent = tile
-      ? `Lastra ${selectedTile + 1} · ${centimetres(tile.width, tile.height)}`
+      ? `Lastra ${selectedTile + 1} · ${dimensions(tile.width, tile.height, sheetDepth)}`
       : "Seleziona una lastra nel modello.";
     let rotationNote = "";
     if (tile && !rotated) rotationNote = "Qui la rotazione lascerebbe un vuoto o sovrapporrebbe le lastre.";
@@ -173,43 +200,49 @@
     el("tile-rotation-note").textContent = rotationNote;
     el("tile-removal-note").textContent = tile && !removed && details.perLayer > 1
       ? "Puoi togliere una lastra quando il contorno rimanente è rettangolare." : "";
+    const preview = el("preview");
+    preview.classList.toggle("zoomable", view === "3d" && Boolean(details));
     let graphic = "<p>Correggi i dati per vedere l’anteprima.</p>";
     if (details) {
-      if (view === "fill") graphic = absorption(p, details);
-      else if (view === "technical") graphic = technical(p, details);
-      else graphic = perspective(p, details, Number(el("rotation").value), explosion, controls, selectedTile, separateControls);
+      if (view === "fill") graphic = absorption(p, details, technicalScale);
+      else if (view === "technical") graphic = technical(p, details, technicalScale);
+      else graphic = perspective(p, details, {
+        rotation: yaw, pitch, explosion, selectedTile,
+        viewportWidth: preview.clientHeight ? preview.clientWidth * 360 / preview.clientHeight : undefined,
+      });
     }
-    el("preview").innerHTML = graphic;
-    el("preview").classList.toggle("zoomable", view === "3d" && Boolean(details));
-    el("viewer").classList.toggle("exploding", view === "3d" && explosion > 0);
+    preview.innerHTML = graphic;
+    el("gesture-help").hidden = view !== "3d" || !details;
     renderZoom();
-    el("touch-controls").hidden = view !== "3d" || !details;
-    el("touch-controls").innerHTML = controls.map(({ axis, label, step, canAdd, canRemove }) =>
+    const moduleControls = el("module-controls");
+    moduleControls.hidden = view !== "3d" || !details;
+    moduleControls.innerHTML = controls.map(({ axis, label, step, value, canAdd, canRemove }) =>
       `<div><span>${label} · ${step} cm</span><div>
         <button type="button" data-axis="${axis}" data-change="-1" aria-label="Riduci ${label.toLowerCase()}" ${canRemove ? "" : "disabled"}>−</button>
+        ${value == null ? "" : `<output aria-label="Numero di strati">${value}</output>`}
         <button type="button" data-axis="${axis}" data-change="1" aria-label="Aggiungi ${label.toLowerCase()}" ${canAdd ? "" : "disabled"}>+</button>
       </div></div>`).join("");
-    el("drill-preview").innerHTML = view === "technical" && details ? drilling(p, details) : "";
+    el("drill-preview").innerHTML = view === "technical" && details ? drilling(p, details, technicalScale) : "";
     el("fabric-limit").hidden = view !== "3d";
-    el("fabric-limit").textContent = `Lato corto del telaio ≤ ${f(project.stock.roll / 10)} cm${blockedEdge ? " · alcune aggiunte superano il limite" : ""}.`;
+    el("fabric-limit").textContent = `Lato corto del telaio ≤ ${dimensions(project.stock.roll)}${blockedEdge ? " · alcune aggiunte superano il limite" : ""}.`;
     if (previousAxis) {
       const selector = `button[data-axis="${previousAxis}"]`;
-      const controlsContainer = el(separateControls ? "touch-controls" : "preview");
-      const next = controlsContainer.querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
-        ?? controlsContainer.querySelector(`${selector}:enabled`);
+      const next = moduleControls.querySelector(`${selector}[data-change="${previousChange}"]:enabled`)
+        ?? moduleControls.querySelector(`${selector}:enabled`);
       next?.focus({ preventScroll: true });
     }
     el("preview-title").textContent = view === "fill" ? "Lastre nel telaio" : "Anteprima pannello";
-    el("preview-exterior").textContent = centimetres(p.width, p.height, p.depth);
-    el("preview-sheet").textContent = centimetres(sheetWidth, sheetHeight, sheetDepth);
+    el("preview-exterior").textContent = panelSize(p);
+    el("preview-sheet").textContent = dimensions(sheetWidth, sheetHeight, sheetDepth);
     el("preview-pattern").textContent = details
       ? `${f(details.perLayer)} per strato × ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"} · ${f(details.sheets)} per pannello` : "";
-    el("preview-reinforcement").textContent = p.braces.length
-      ? `${f(p.braces.length)} ${p.braces.length === 1 ? "rinforzo" : "rinforzi"}${p.carriers.length ? ` · ${f(p.carriers.length)} ${p.carriers.length === 1 ? "corrente interno" : "correnti interni"}` : ""}` : "";
+    const internalSupports = p.braces.length + p.carriers.length;
+    el("preview-reinforcement").textContent = `${f(internalSupports)} ${internalSupports === 1 ? "supporto interno" : "supporti interni"}`;
     el("preview-reinforcement").hidden = !p.braces.length;
     el("reinforcement-legend").hidden = !p.braces.length;
     el("carrier-legend").hidden = !p.carriers.length;
     el("fill-legend").hidden = view !== "fill" || !details;
+    if (view !== "3d") arrangeDrawings();
   }
 
   function table(title, headers, rows, note = "") {
@@ -225,93 +258,97 @@
     const oversized = entries.find(({ p }) => !fitsFabricWidth(p, stock));
     showAlerts(oversized ? fabricLimitMessage(oversized.p) + " Riduci il pannello o aggiorna la larghezza del rotolo." : "");
     const widerRoll = fabric.roll > stock.roll;
-    const rollLabel = widerRoll ? `Rotolo utile da almeno ${f(fabric.roll)} mm` : `Rotolo utile ${f(fabric.roll)} mm`;
+    const rollLabel = `Rotolo utile${widerRoll ? " da almeno" : ""} ${dimensions(fabric.roll)}`;
     const woodTotal = wood.reduce((sum, profile) => sum + profile.bars.length, 0);
-    el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea)} m² di superficie frontale`;
+    el("summary").textContent = `${f(count)} ${count === 1 ? "pannello" : "pannelli"} · ${f(faceArea * 10000)} cm² di superficie frontale`;
     const stats = [
       ["Legno", `${f(woodTotal)} tavole`, "Per sezioni distinte"],
-      ["Stoffa", `${f(fabric.purchase)} m`, widerRoll ? rollLabel : `Telo unico per pannello · +${f(stock.waste)}%`],
-      ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Telaio, rinforzi e supporti"],
-      ["Assorbente", `${f(sheets)} lastre`, "Stima per strati"],
+      ["Stoffa", dimensions(fabric.purchase * 1000), widerRoll ? rollLabel : `Telo unico per pannello · +${f(stock.waste)}%`],
+      ["Viti", `${f(frameScrews + braceScrews + supportScrews)} pz`, "Cornice, supporti interni e montaggio"],
+      ["Assorbente", `${f(sheets)} ${sheets === 1 ? "lastra" : "lastre"}`, "Stima per strati"],
     ];
     el("totals").innerHTML = stats.map(([label, value, detail]) =>
       `<div class="card stat"><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`).join("");
     const purchase = [
-      ...wood.map(({ key, bars, net, boardLength, pieces }) => [
-        "Legno", `Sezione ${key} mm · tavola ${f(boardLength)} mm`,
-        `${f(bars.length)} pz`,
-        `${f(net / 1000)} m netti${boardLength > stock.board ? ` · formato proposto per tagli fino a ${f(pieces[0])} mm` : ""}`,
+      ...wood.map(profile => [
+        "Legno", stockSize(profile.boardLength, profile),
+        `${f(profile.bars.length)} pz`,
+        `${dimensions(profile.net)} netti${profile.boardLength > stock.board ? ` · formato proposto per tagli fino a ${dimensions(profile.pieces[0].length)} di lunghezza` : ""}`,
       ]),
-      ["Stoffa", rollLabel, `${f(fabric.purchase)} m lineari`, `Un telo per pannello · ${f(fabric.area)} m² · scarto ${f(stock.waste)}%${widerRoll ? ` · il rotolo impostato da ${f(stock.roll)} mm è troppo stretto` : ""}`],
-      ["Assorbente", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)} mm`, `${f(sheets)} lastre`, "Lastre intere, conteggiate per strato"],
-      ["Viti telaio", "Totale angoli", `${f(frameScrews)} pz`, "Misura da abbinare al giunto e al legno"],
-      ...(braceScrews ? [["Viti rinforzi", "4 per rinforzo o corrente", `${f(braceScrews)} pz`, "Due per estremità, dall’esterno"]] : []),
-      ["Viti supporti", "Viti extra, esclusa la viteria dei kit", `${f(supportScrews)} pz`, "Valore impostato per ciascun gruppo"],
+      ["Stoffa", dimensions(fabric.roll, fabric.purchase * 1000, null), `${dimensions(fabric.purchase * 1000)} lineari`, `Un telo per pannello · ${f(fabric.area * 10000)} cm² · scarto ${f(stock.waste)}%${widerRoll ? ` · il rotolo impostato da ${dimensions(stock.roll)} è troppo stretto` : ""}`],
+      ["Assorbente", dimensions(stock.sheetWidth, stock.sheetHeight, stock.sheetDepth), `${f(sheets)} ${sheets === 1 ? "lastra" : "lastre"}`, "Lastre intere, conteggiate per strato"],
+      ["Viti cornice", "Totale angoli", `${f(frameScrews)} pz`, "Misura da abbinare al giunto e al legno"],
+      ...(braceScrews ? [["Viti supporti interni", "4 per supporto", `${f(braceScrews)} pz`, "Due per estremità"]] : []),
+      ["Viti di montaggio", "Viti extra, esclusa la viteria dei kit", `${f(supportScrews)} pz`, "Valore impostato per ciascun gruppo"],
       ...Object.keys(types).filter(type => supports[type]).map(type => [
         "Supporti", types[type].support, `${f(supports[type])} pz`, type === "autoportante" ? "Piedi già inclusi nei tagli del legno" : "Ferramenta da scegliere per la posa",
       ]),
     ];
     const cuts = entries.flatMap(({ p, data: details }) => [
-      ...details.cuts.map(c => [group(p), c.name, `${f(c.length)} × ${f(c.width)} × ${f(c.thickness)}`, f(c.count), f(c.count * p.quantity)]),
-      [group(p), "Stoffa · telo unico", `${f(details.fabric.across)} × ${f(details.fabric.along)}`, "1", f(p.quantity)],
-      [group(p), "Assorbente · lastra intera", `${f(stock.sheetWidth)} × ${f(stock.sheetHeight)} × ${f(stock.sheetDepth)}`,
+      ...details.cuts.map(c => [group(p), c.name, cutSize(c), f(c.count), f(c.count * p.quantity)]),
+      [group(p), "Stoffa · telo unico", fabricSize(details.fabric), "1", f(p.quantity)],
+      [group(p), "Assorbente · lastra intera", dimensions(stock.sheetWidth, stock.sheetHeight, stock.sheetDepth),
         f(details.sheets), f(details.sheets * p.quantity)],
       ...details.absorption.parts.flatMap((parts, index) => {
         const tile = details.absorption.tiles[index];
         if (parts.length === 1 && parts[0].width === tile.width && parts[0].height === tile.height) return [];
         return parts.map(part => [group(p), `Assorbente · taglio lastra ${index + 1}`,
-          `${f(part.width)} × ${f(part.height)} × ${f(stock.sheetDepth)}`, f(details.layers), f(details.layers * p.quantity)]);
+          dimensions(part.width, part.height, stock.sheetDepth), f(details.layers), f(details.layers * p.quantity)]);
       }),
     ]);
-    const purchaseHead = ["Materiale", "Formato / voce", "Da acquistare", "Note"];
-    const cutHead = ["Gruppo", "Pezzo", "Misure (mm)", "Per pannello", "Totale"];
-    el("purchase").innerHTML = table("Lista acquisti", purchaseHead, purchase);
-    el("cuts").innerHTML = table("Tagli per gruppo", cutHead, cuts);
+    const purchaseHead = ["Materiale", sizeOrder + " / voce", "Da acquistare", "Note"];
+    const cutHead = ["Gruppo", "Pezzo", sizeOrder, "Per pannello", "Totale"];
+    el("purchase").innerHTML = table("Lista acquisti", purchaseHead, purchase, fabricDepth);
+    el("cuts").innerHTML = table("Tagli per gruppo", cutHead, cuts, fabricDepth);
     const plan = wood.flatMap(profile => profile.bars.map((bar, i) => [
-      `${profile.key} mm · tavola ${i + 1}`, `${f(profile.boardLength)} mm`, bar.cuts.map(f).join(" + "), `${f(bar.left)} mm`,
+      `${stockSize(profile.boardLength, profile)} · tavola ${i + 1}`,
+      bar.cuts.map(cut => `${cut.name} ${cutSize(cut)}`).join(" + "), dimensions(bar.left),
     ]));
     const rolls = fabric.rows.map((row, i) => [
-      `${i + 1}`, row.cuts.map(c => `${f(c.across)} × ${f(c.along)}`).join(" + "), `${f(row.length)} mm`,
+      `${i + 1}`, row.cuts.map(fabricSize).join(" + "), dimensions(row.length),
     ]);
+    const boardHead = [`Tavola · ${sizeOrder}`, `Tagli · ${sizeOrder}`, "Residuo"];
+    const rollHead = ["Fascia", `Tagli · ${sizeOrder}`, "Lunghezza fascia"];
     el("cut-plan").innerHTML = `<summary>Piano di taglio per tavole e rotolo</summary>`
-      + table("Tavole", ["Sezione / tavola", "Formato utile", "Tagli (mm)", "Residuo"], plan, `Lama da ${f(stock.kerf)} mm. Rifilatura delle estremità da sottrarre al formato utile.`)
-      + table("Fasce sul rotolo", ["Fascia", "Tagli trasversale × lungo (mm)", "Lunghezza fascia"], rolls, rollLabel);
+      + table("Tavole", boardHead, plan, `Lama da ${dimensions(stock.kerf)}. Rifilatura delle estremità da sottrarre al formato utile.`)
+      + table("Fasce sul rotolo", rollHead, rolls, rollLabel);
     csvRows = [["Progetto", project.name || "Pannelli acustici"], [], purchaseHead, ...purchase, [], cutHead, ...cuts,
-      [], ["Piano tavole", "Formato utile", "Tagli (mm)", "Residuo"], ...plan, [], ["Piano rotolo", "Tagli (mm)", "Lunghezza fascia"], ...rolls];
+      [], boardHead, ...plan, [], rollHead, ...rolls, [], [fabricDepth]];
     el("guides").innerHTML = entries.map(({ p, data: details }) => guide(p, details)).join("");
   }
 
   function guide(p, details) {
     const [uprights, rails] = details.cuts;
     const fixing = p.type === "autoportante"
-      ? `Prepara ${f(p.supports)} piedi da ${f(p.footLength)} × ${f(p.footWidth)} × ${f(p.footThickness)} mm. Il telaio resta a ${f(p.wallGap)} mm dalla parete, con i piedi misurati dalla parete. Verifica la stabilità del pannello finito.`
+      ? `Prepara ${f(p.supports)} piedi da ${dimensions(p.footWidth, p.footThickness, p.footLength)}. Il telaio resta a ${dimensions(p.wallGap)} dalla parete, con i piedi misurati dalla parete. Verifica la stabilità del pannello finito.`
       : p.type === "cloud"
       ? `Prevedi ${f(p.supports)} punti di sospensione. Fai verificare portata, ancoraggi e supporto del soffitto in base al peso effettivo prima della posa.`
       : `Prevedi ${f(p.supports)} staffe. Abbina il sistema di fissaggio alla parete e al peso effettivo del pannello.`;
     const steps = [
-      ["Taglia il telaio", `Prepara 2 montanti da ${f(uprights.length)} mm e 2 traverse da ${f(rails.length)} mm. La sezione è ${f(p.depth)} × ${f(p.thickness)} mm.`],
-      ["Assembla in squadra", `Tieni interi ${p.join === "vertical" ? "i montanti" : "le traverse"} e inserisci gli altri due pezzi fra loro. Controlla le diagonali e assembla con ${f(p.cornerScrews)} viti per angolo.`],
-      ...(p.braces.length ? [["Monta i rinforzi nella cornice", `Usa la sezione del perimetro, ${f(p.depth)} × ${f(p.thickness)} mm, e le lunghezze in distinta. I fori sulla cornice seguono le stesse linee in profondità degli angoli.${p.carriers.length ? " Usa i correnti interni in blu per le giunzioni che terminano nel vano. Prepara gli incastri a mezzo legno dove i pezzi si sovrappongono." : ""} Rifila le lastre lungo i rinforzi secondo i tagli indicati.`]] : []),
-      ["Riempi il vano", `Disponi le lastre in un vano da ${f(details.innerWidth)} × ${f(details.innerHeight)} × ${f(p.fillDepth)} mm. Segui lo schema con ${f(details.perLayer)} lastre per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
-      ["Rivesti il pannello", `Usa un telo da ${f(details.fabric.across)} × ${f(details.fabric.along)} mm. Avvolgilo nel senso della ${details.fabric.wrapAxis}, chiudi la sovrapposizione sul retro e ripiega le due estremità a pacchetto. Usa il margine di ${f(p.wrap)} mm per il risvolto.`],
+      ["Taglia la cornice", `Prepara due lati verticali da ${cutSize(uprights)} e due lati orizzontali da ${cutSize(rails)}.`],
+      ["Assembla in squadra", `Tieni interi i lati ${p.join === "vertical" ? "verticali" : "orizzontali"} e inserisci gli altri due pezzi fra loro. Controlla le diagonali e assembla con ${f(p.cornerScrews)} viti per angolo.`],
+      ...(p.braces.length ? [["Monta i supporti interni", `Segui le misure in distinta. Sulla cornice, posiziona le due viti a un terzo e a due terzi della profondità.${p.carriers.length ? " Usa i supporti in blu per le giunzioni che terminano nel vano. Prepara gli incastri a mezzo legno dove i pezzi si sovrappongono." : ""} Rifila le lastre lungo i supporti secondo i tagli indicati.`]] : []),
+      ["Riempi il vano", `Disponi le lastre in un vano da ${dimensions(details.innerWidth, details.innerHeight, p.fillDepth)}. Segui lo schema con ${f(details.perLayer)} ${details.perLayer === 1 ? "lastra" : "lastre"} per strato e ${f(details.layers)} ${details.layers === 1 ? "strato" : "strati"}.`],
+      ["Rivesti il pannello", `Usa un telo da ${fabricSize(details.fabric)}. Avvolgilo ${details.fabric.wrapAxis === "altezza" ? "in altezza" : "in larghezza"}, chiudi la sovrapposizione sul retro e ripiega le due estremità a pacchetto. Usa il margine di ${dimensions(p.wrap)} per il risvolto.`],
       ["Prepara il montaggio", p.supports ? fixing : p.type === "autoportante"
         ? "Prevedi un appoggio o un fissaggio adeguato prima di mettere il pannello in verticale."
         : "I supporti sono da definire. Imposta il numero nel gruppo per includerli nella distinta."],
     ];
     return `<article class="card guide"><div class="guide-header"><h3>${safe(group(p))}</h3>
       <p>${f(p.quantity)} pz</p></div>
-      <div class="guide-grid"><div class="guide-drawings"><div class="drawing">${technical(p, details)}</div><div class="drawing">${absorption(p, details)}</div></div>
-      <ol>${steps.map(([name,text])=>`<li><strong>${name}</strong><p>${safe(text)}</p></li>`).join("")}</ol></div>${drilling(p, details)}</article>`;
+      <div class="guide-grid"><div class="guide-drawings"><div class="drawing">${technical(p, details, technicalScale)}</div><div class="drawing">${absorption(p, details, technicalScale)}</div></div>
+      <ol>${steps.map(([name,text])=>`<li><strong>${name}</strong><p>${safe(text)}</p></li>`).join("")}</ol></div>${drilling(p, details, technicalScale)}</article>`;
   }
 
   function refresh() {
     const selected = project.panels[project.selected];
     const { sheetWidth, sheetHeight, sheetDepth } = project.stock;
-    if (selected) el("module-info").textContent = `Lastra ${centimetres(sheetWidth, sheetHeight, sheetDepth)} · Il telaio aggiunge ${f(2 * selected.thickness)} mm a larghezza e ${selected.type === "cloud" ? "lunghezza" : "altezza"}.`;
+    if (selected) el("module-info").textContent = `Lastra ${dimensions(sheetWidth, sheetHeight, sheetDepth)} · Il telaio aggiunge ${dimensions(2 * selected.thickness)} alla base e all’altezza.`;
     list();
     el("print-title").textContent = project.name ? `Pannelli acustici · ${project.name}` : "Pannelli acustici";
     try {
       data = summarize(project.panels, project.stock);
+      technicalScale = drawingScale(data.entries.map(({ p }) => p));
       el("results").hidden = !selected;
       el("print").disabled = !selected;
       drawResults();
@@ -322,6 +359,7 @@
       el("print").disabled = true;
     }
     draw();
+    if (view === "3d") arrangeDrawings();
     save();
   }
 
@@ -392,13 +430,15 @@
       const property = field.dataset.panel ?? field.dataset.stock;
       if (field.type === "number" && (field.value === "" || !field.validity.valid)) {
         field.setAttribute("aria-invalid", "true");
-        showAlerts(`Inserisci un numero intero da ${field.min} a ${field.max}.`);
+        const isLength = field.hasAttribute("data-cm");
+        showAlerts(`Inserisci ${isLength ? "una misura" : "un numero intero"} da ${f(Number(field.min))} a ${f(Number(field.max))}${isLength ? " cm, con al massimo una cifra decimale" : ""}.`);
         el("results").hidden = true;
         el("print").disabled = true;
         return;
       }
       field.removeAttribute("aria-invalid");
-      const value = field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
+      const value = field.hasAttribute("data-cm") ? Math.round(field.valueAsNumber * 10)
+        : field.type === "number" ? field.valueAsNumber : field.type === "checkbox" ? field.checked : field.value;
       if (property === "quantity" && value > target.quantity) {
         const dimensions = panelDimensions(target, project.stock);
         if (!fitsFabricWidth(dimensions, project.stock)) {
@@ -411,19 +451,18 @@
         const before = panelDimensions(target, project.stock);
         const after = panelDimensions({ ...target, [property]: value }, project.stock);
         if (exceedsFabricLimit(before, after)) {
-          field.value = target[property];
+          field.value = toField(field, target[property]);
           showAlerts(fabricLimitMessage(after));
           return;
         }
       }
       target[property] = value;
-      if (property === "feetEnabled" && field.checked && target.supports === 0) target.supports = types.autoportante.supports;
       if (["columns", "rows", "orientation"].includes(property)) selectedTile = null;
-      if (["quantity", "feetEnabled", "supports", "roll", "thickness", "columns", "rows", "orientation"].includes(property)) syncFields();
+      if (["quantity", "supports", "roll", "thickness", "columns", "rows", "orientation"].includes(property)) syncFields();
       refresh();
     });
     field.addEventListener("blur", () => {
-      if (!field.hasAttribute("aria-invalid")) return;
+      if (!field.hasAttribute("aria-invalid") && field.id !== "foot-length") return;
       field.removeAttribute("aria-invalid");
       syncFields();
       refresh();
@@ -514,34 +553,109 @@
     });
   }
   const canvas = el("preview");
-  const setZoom = value => {
-    zoom = Math.max(.65, Math.min(3.5, value));
-    if (Math.abs(zoom - 1) < .015) zoom = 1;
+  const localPoint = event => new DOMPoint(event.clientX, event.clientY)
+    .matrixTransform(canvas.querySelector("svg").getScreenCTM().inverse());
+  const setZoom = (value, focus) => {
+    const next = Math.max(.25, Math.min(12, value));
+    const factor = 1 - next / zoom;
+    panX += (focus.x - 260 - panX) * factor;
+    panY += (focus.y - 169 - panY) * factor;
+    zoom = next;
     renderZoom();
   };
-  el("reset-zoom").addEventListener("click", () => setZoom(1));
+  el("reset-zoom").addEventListener("click", () => {
+    zoom = 1;
+    panX = panY = pitch = 0;
+    yaw = initialYaw;
+    draw();
+  });
   canvas.addEventListener("wheel", event => {
-    if (!canvas.classList.contains("zoomable") || event.target.closest("button")) return;
+    if (!canvas.classList.contains("zoomable")) return;
     event.preventDefault();
     const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
-    setZoom(zoom * Math.exp(-event.deltaY * multiplier * .002));
+    setZoom(zoom * Math.exp(-event.deltaY * multiplier * .002), localPoint(event));
   }, { passive: false });
-  let pinch = null;
-  const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
-  canvas.addEventListener("touchstart", event => {
-    if (event.touches.length === 2 && canvas.classList.contains("zoomable")) {
-      pinch = { distance: distance(event.touches), zoom };
-      event.preventDefault();
+  const pointers = new Map();
+  let dragging = false;
+  let suppressClick = false;
+  let pendingRotation;
+  const wrapAngle = value => (value % 360 + 360) % 360;
+  const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+  const midpoint = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  function startDrag() {
+    if (dragging) return;
+    dragging = suppressClick = true;
+    canvas.classList.add("dragging");
+    for (const id of pointers.keys()) canvas.setPointerCapture(id);
+  }
+  canvas.addEventListener("pointerdown", event => {
+    if (!canvas.classList.contains("zoomable") || event.button > 2 || pointers.size === 2) return;
+    if (!pointers.size) suppressClick = false;
+    pointers.set(event.pointerId, { point: localPoint(event), pan: event.button !== 0 || event.shiftKey });
+    if (pointers.size === 2) {
+      startDrag();
+      canvas.setPointerCapture(event.pointerId);
     }
-  }, { passive: false });
-  canvas.addEventListener("touchmove", event => {
-    if (!pinch || event.touches.length !== 2 || !pinch.distance) return;
+  });
+  canvas.addEventListener("pointermove", event => {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer || !canvas.classList.contains("zoomable")) return;
+    const next = localPoint(event);
+    const dx = next.x - pointer.point.x, dy = next.y - pointer.point.y;
+    if (!dragging && Math.hypot(dx, dy) < 4) return;
+    startDrag();
     event.preventDefault();
-    setZoom(pinch.zoom * distance(event.touches) / pinch.distance);
-  }, { passive: false });
-  for (const event of ["touchend", "touchcancel"]) canvas.addEventListener(event, () => { pinch = null; });
-  for (const id of ["rotation", "exploded"]) el(id).addEventListener("input", draw);
-  compactPreview.addEventListener("change", draw);
+    const previous = [...pointers.values()].map(item => item.point);
+    pointer.point = next;
+    if (pointers.size === 2) {
+      const current = [...pointers.values()].map(item => item.point);
+      const from = midpoint(previous), to = midpoint(current);
+      panX += to.x - from.x;
+      panY += to.y - from.y;
+      setZoom(zoom * distance(current) / Math.max(1, distance(previous)), to);
+    } else if (pointer.pan) {
+      panX += dx;
+      panY += dy;
+      renderZoom();
+    } else {
+      yaw = wrapAngle(yaw + dx * .5);
+      pitch = wrapAngle(pitch - dy * .5);
+      pendingRotation ??= requestAnimationFrame(() => {
+        pendingRotation = undefined;
+        if (view === "3d") draw();
+      });
+    }
+  });
+  for (const event of ["pointerup", "pointercancel"]) window.addEventListener(event, event => {
+    if (!pointers.delete(event.pointerId) || pointers.size) return;
+    dragging = false;
+    canvas.classList.remove("dragging");
+  });
+  canvas.addEventListener("click", event => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.stopPropagation();
+  }, true);
+  canvas.addEventListener("contextmenu", event => {
+    if (canvas.classList.contains("zoomable")) event.preventDefault();
+  });
+  el("exploded").addEventListener("input", draw);
+  const cutPlan = el("cut-plan");
+  let cutPlanWasOpen;
+  window.addEventListener("beforeprint", () => {
+    cutPlanWasOpen ??= cutPlan.open;
+    cutPlan.open = true;
+    printing = true;
+    arrangeDrawings();
+    el("print-models").innerHTML = (data?.entries ?? []).map(({ p, data: details }) =>
+      `<figure>${perspective(p, details, { rotation: 32, interactive: false })}<figcaption>${safe(group(p))} · ${f(p.quantity)} pz</figcaption></figure>`).join("");
+  });
+  window.addEventListener("afterprint", () => {
+    if (cutPlanWasOpen !== undefined) cutPlan.open = cutPlanWasOpen;
+    cutPlanWasOpen = undefined;
+    printing = false;
+    arrangeDrawings();
+  });
   el("print").addEventListener("click", () => window.print());
 
   el("csv").addEventListener("click", () => {

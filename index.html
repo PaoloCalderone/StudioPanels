@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
   <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=17">
-  <script src="calcoli.js?v=17" defer></script>
-  <script src="disegni.js?v=17" defer></script>
-  <script src="app.js?v=17" defer></script>
+  <link rel="stylesheet" href="style.css?v=36">
+  <script src="calcoli.js?v=32" defer></script>
+  <script src="disegni.js?v=40" defer></script>
+  <script src="app.js?v=32" defer></script>
 </head>
 <body>
   <header class="bar">
@@ -34,7 +34,44 @@
     </div>
     <div class="alerts" role="status" id="alerts" hidden></div>
     <div class="print-title" id="print-title"></div>
+    <p class="print-instructions">Stampa su A4 al 100% per rispettare la scala indicata.</p>
     <section id="configura" class="workspace" aria-label="Configurazione pannelli">
+      <section class="card viewer" id="viewer">
+        <div class="card-head">
+          <h2 id="preview-title">Anteprima pannello</h2>
+          <div class="segments view-tabs" aria-label="Vista pannello">
+            <button type="button" data-view="3d" aria-pressed="true">3D</button>
+            <button type="button" data-view="technical" aria-pressed="false">Quote</button>
+            <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
+          </div>
+        </div>
+        <div class="canvas" id="preview" aria-describedby="gesture-help"></div>
+        <div id="module-controls" class="module-controls" role="group" aria-label="Modifica dimensioni e strati" hidden></div>
+        <p class="hint" id="gesture-help" hidden>Trascina per ruotare, Maiusc + trascina per spostare, scorri per zoomare. Su touch, usa due dita per spostare e zoomare.</p>
+        <div class="view-controls tile-controls" id="tile-controls">
+          <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
+          <div class="tile-actions">
+            <button type="button" id="rotate-tile" class="button primary" disabled>↻ Ruota di 90°</button>
+            <button type="button" id="remove-tile" class="button quiet" disabled>Rimuovi lastra</button>
+          </div>
+        </div>
+        <div class="view-controls" id="rotation-controls">
+          <label>Vista esplosa <input type="range" id="exploded" min="0" max="100" value="0"></label>
+          <button type="button" class="button" id="reset-zoom" hidden>Ripristina vista</button>
+        </div>
+        <p class="hint" id="fabric-limit"></p>
+        <dl class="preview-footer" id="preview-footer">
+          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
+          <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
+        </dl>
+        <p class="hint">Misure in ordine base × altezza × profondità.</p>
+        <div class="fill-legend" id="fill-legend">
+          <span><i class="swatch whole"></i>Lastra intera</span>
+          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Supporto interno</span>
+          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Supporto d’incrocio</span>
+        </div>
+        <div id="drill-preview"></div>
+      </section>
       <section class="card editor">
         <div class="card-head">
           <h2>Pannelli</h2>
@@ -58,7 +95,7 @@
             <div id="module-fields">
               <div id="uniform-grid">
               <div class="grid three">
-                <label>Lastre in larghezza<input type="number" data-panel="columns" min="1" max="12" step="1"></label>
+                <label>Lastre sulla base<input type="number" data-panel="columns" min="1" max="12" step="1"></label>
                 <label id="module-row-label"><span>Lastre in altezza</span><input type="number" data-panel="rows" min="1" max="12" step="1"></label>
                 <label>Strati sovrapposti<input type="number" data-panel="stack" min="1" max="12" step="1"></label>
               </div>
@@ -70,68 +107,33 @@
           <details open>
             <summary>Telaio e rivestimento</summary>
             <div class="grid two">
-              <label>Spessore legno (mm)<input type="number" data-panel="thickness" min="8" max="100" step="1"></label>
-              <label>Risvolto stoffa (mm)<input type="number" data-panel="wrap" min="0" max="250" step="1"></label>
+              <label>Spessore legno (cm)<input type="number" data-panel="thickness" data-cm min="0.8" max="10" step="0.1"></label>
+              <label>Risvolto stoffa (cm)<input type="number" data-panel="wrap" data-cm min="0" max="25" step="0.1"></label>
               <label>Giunto del telaio<select data-panel="join"><option value="vertical">Montanti interi</option><option value="horizontal">Traverse intere</option></select></label>
               <label>Viti per angolo<input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
             </div>
           </details>
           <details>
             <summary>Supporti e montaggio</summary>
-            <div class="grid two" id="mounting-options">
+            <div class="grid two">
               <label>Supporti per pannello<input type="number" data-panel="supports" min="0" max="24" step="1"></label>
               <label>Viti extra per supporto<input type="number" data-panel="supportScrews" min="0" max="24" step="1"></label>
             </div>
             <div id="feet">
               <div class="grid three">
-                <label>Lung. piede (mm)<input type="number" data-panel="footLength" min="50" max="1000" step="1"></label>
-                <label>Larg. piede (mm)<input type="number" data-panel="footWidth" min="25" max="500" step="1"></label>
-                <label>Spessore (mm)<input type="number" data-panel="footThickness" min="8" max="100" step="1"></label>
+                <label>Base piede (cm)<input type="number" data-panel="footWidth" data-cm min="2.5" max="50" step="0.1"></label>
+                <label>Altezza piede (cm)<input type="number" data-panel="footThickness" data-cm min="0.8" max="10" step="0.1"></label>
+                <label>Profondità piede (cm)<input id="foot-length" type="number" data-panel="footLength" data-cm min="5" max="150" step="0.1" aria-describedby="foot-length-note"></label>
               </div>
-              <label>Distacco da parete (mm)<input type="number" data-panel="wallGap" min="0" max="800" step="1"></label>
+              <label>Distacco da parete (cm)<input type="number" data-panel="wallGap" data-cm min="0" max="80" step="0.1"></label>
+              <p class="hint" id="foot-length-note" hidden></p>
             </div>
           </details>
           <div class="editor-actions">
-            <a class="button primary preview-jump" href="#viewer">Vai all’anteprima 3D</a>
+            <a class="button primary" href="#viewer">Torna all’anteprima</a>
             <button type="button" class="button" id="duplicate">Duplica</button>
           </div>
         </form>
-      </section>
-      <section class="card viewer" id="viewer">
-        <div class="card-head">
-          <h2 id="preview-title">Anteprima pannello</h2>
-          <div class="segments view-tabs" aria-label="Vista pannello">
-            <button type="button" data-view="3d" aria-pressed="true">3D</button>
-            <button type="button" data-view="technical" aria-pressed="false">Quote</button>
-            <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
-          </div>
-        </div>
-        <div class="canvas" id="preview"></div>
-        <div id="touch-controls" class="touch-controls" hidden></div>
-        <div id="drill-preview"></div>
-        <div class="view-controls tile-controls" id="tile-controls">
-          <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
-          <div class="tile-actions">
-            <button type="button" id="rotate-tile" class="button primary" disabled>↻ Ruota di 90°</button>
-            <button type="button" id="remove-tile" class="button quiet" disabled>Rimuovi lastra</button>
-          </div>
-        </div>
-        <div class="view-controls" id="rotation-controls">
-          <label>Rotazione a 360° <input type="range" id="rotation" min="0" max="360" value="24"></label>
-          <label>Vista esplosa <input type="range" id="exploded" min="0" max="100" value="0"></label>
-          <button type="button" class="button" id="reset-zoom" hidden>Ripristina zoom</button>
-          <label class="check" id="preview-feet" hidden><input type="checkbox" data-panel="feetEnabled"> Piedi in legno</label>
-        </div>
-        <p class="hint" id="fabric-limit"></p>
-        <dl class="preview-footer" id="preview-footer">
-          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
-          <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
-        </dl>
-        <div class="fill-legend" id="fill-legend">
-          <span><i class="swatch whole"></i>Lastra intera</span>
-          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Rinforzo interno</span>
-          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Corrente interno</span>
-        </div>
       </section>
     </section>
     <div class="results" id="results">
@@ -143,12 +145,12 @@
         <details class="card stock">
           <summary>Formati di acquisto</summary>
           <div class="grid four">
-            <label>Lunghezza base tavole (mm)<input type="number" data-stock="board" min="100" max="8000" step="1"></label>
-            <label>Taglio lama (mm)<input type="number" data-stock="kerf" min="0" max="15" step="1"></label>
-            <label>Larghezza utile rotolo (mm)<input type="number" data-stock="roll" min="100" max="6000" step="1"></label>
+            <label>Lunghezza base tavole (cm)<input type="number" data-stock="board" data-cm min="10" max="800" step="0.1"></label>
+            <label>Taglio lama (cm)<input type="number" data-stock="kerf" data-cm min="0" max="1.5" step="0.1"></label>
+            <label>Larghezza utile rotolo (cm)<input type="number" data-stock="roll" data-cm min="10" max="600" step="0.1"></label>
           </div>
           <p class="hint">Se un taglio supera la lunghezza base, la distinta propone un formato più lungo per quella sezione.</p>
-          <p class="hint">Un telo per pannello, da ripiegare su fronte, bordi e retro senza cuciture. Il metraggio include lo scarto impostato.</p>
+          <p class="hint">Un telo per pannello, da ripiegare su fronte, bordi e retro senza cuciture. La lunghezza di acquisto include lo scarto impostato.</p>
           <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
         </details>
         <div class="totals" id="totals"></div>
@@ -157,8 +159,12 @@
         <details class="card stock" id="cut-plan"></details>
       </section>
       <section id="costruzione" class="section">
-        <div class="section-head"><div><h2>Schede di costruzione</h2><p>Quote in millimetri per ciascun gruppo.</p></div></div>
+        <div class="section-head"><div><h2>Schede di costruzione</h2><p>Quote in centimetri. Misure in ordine base × altezza × profondità.</p></div></div>
         <div id="guides"></div>
+      </section>
+      <section class="print-models" aria-labelledby="print-models-title">
+        <h2 id="print-models-title">Riepilogo 3D</h2>
+        <div id="print-models"></div>
       </section>
     </div>
   </main>
