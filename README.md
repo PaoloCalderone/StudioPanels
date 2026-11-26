@@ -59,6 +59,7 @@ English is the default. Switch to Italian from the selector in the header, or op
 | `panel-drawings.js` | SVG drawing generation: dimensions, axonometrics and holes (`PanelDraw`) |
 | `language.js` | Translation engine, locale selection and re-rendering |
 | `translations.js` | English and Italian dictionaries |
+| `favicon.svg`, `favicon.png`, `favicon.ico` | Browser tab icon (scalable SVG with PNG/ICO fallbacks) |
 | `docs/` | Screenshots of both locales |
 
 The code is plain JavaScript (IIFEs, no framework). `panel-calculations.js` and `panel-drawings.js` expose the `PanelMath` and `PanelDraw` APIs used by `configurator.js`.

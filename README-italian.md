@@ -59,6 +59,7 @@ L'inglese è predefinito. Passa all'italiano dal selettore nell'header oppure ap
 | `panel-drawings.js` | Disegni SVG: quote, assonometrie e fori (`PanelDraw`) |
 | `language.js` | Motore di traduzione, selezione lingua e ridisegno |
 | `translations.js` | Dizionari inglese e italiano |
+| `favicon.svg`, `favicon.png`, `favicon.ico` | Icona della scheda del browser (SVG con fallback PNG/ICO) |
 | `docs/` | Screenshot delle due versioni linguistiche |
 
 Il codice è JavaScript nativo (IIFE, senza framework): `panel-calculations.js` e `panel-drawings.js` espongono le API `PanelMath` e `PanelDraw`, usate da `configurator.js`.
