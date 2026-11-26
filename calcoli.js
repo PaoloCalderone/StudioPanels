@@ -1,11 +1,14 @@
 (function (root) {
   "use strict";
 
+  // Display text lives in the translation layer; data keys stay language-neutral.
+  const tr = (key, vars) => (root.I18n?.t ?? (value => value))(key, vars);
   const types = {
-    parete: { label: "Parete", support: "Set staffa a parete", supports: 2, screws: 0 },
-    autoportante: { label: "Autoportante", support: "Piede in legno", supports: 2, screws: 2 },
-    cloud: { label: "Cloud", support: "Set sospensione", supports: 4, screws: 0 },
+    wall: { label: "type.wall", support: "support.wall", supports: 2, screws: 0 },
+    freestanding: { label: "type.freestanding", support: "support.freestanding", supports: 2, screws: 2 },
+    cloud: { label: "type.cloud", support: "support.cloud", supports: 4, screws: 0 },
   };
+  const legacyTypes = { parete: "wall", autoportante: "freestanding", cloud: "cloud" };
 
   const defaultStock = { board: 2400, kerf: 3, roll: 1450, waste: 10, rotate: true, sheetWidth: 600, sheetHeight: 1200, sheetDepth: 50 };
   const edges = {
@@ -15,10 +18,11 @@
     bottom: { axis: "y", along: "x", size: "height", span: "width", before: false },
   };
 
-  function panel(type = "parete") {
-    const spec = types[type];
+  function panel(type = "wall") {
+    const normalized = legacyTypes[type] ?? type;
+    const spec = types[normalized] ?? types.wall;
     return {
-      type, quantity: 1, thickness: 20, join: "vertical",
+      type: types[normalized] ? normalized : "wall", quantity: 1, thickness: 20, join: "vertical",
       wrap: 45, cornerScrews: 2, supports: spec.supports,
       supportScrews: spec.screws, footLength: 300, footWidth: 100, footThickness: 20, wallGap: 100,
       columns: 1, rows: 1, stack: 1, orientation: "upright",
@@ -29,21 +33,21 @@
     const { width: w, height: h, depth: d, thickness: t } = p;
     const innerWidth = w - 2 * t;
     const innerHeight = h - 2 * t;
-    if (innerWidth <= 0 || innerHeight <= 0) throw new Error("Lo spessore del legno deve lasciare spazio al nucleo nel telaio.");
-    if (p.type === "autoportante" && p.supports * p.footWidth > w) {
-      throw new Error("La larghezza complessiva dei piedi supera la base del telaio.");
+    if (innerWidth <= 0 || innerHeight <= 0) throw new Error(tr("error.thickness"));
+    if (p.type === "freestanding" && p.supports * p.footWidth > w) {
+      throw new Error(tr("error.feetWidth"));
     }
     const vertical = p.join === "vertical";
     const cuts = [
-      { name: "Cornice · Lato verticale", length: vertical ? h : innerHeight, width: d, thickness: t, axis: "y", count: 2 },
-      { name: "Cornice · Lato orizzontale", length: vertical ? innerWidth : w, width: d, thickness: t, axis: "x", count: 2 },
+      { name: tr("cut.verticalSide"), length: vertical ? h : innerHeight, width: d, thickness: t, axis: "y", count: 2 },
+      { name: tr("cut.horizontalSide"), length: vertical ? innerWidth : w, width: d, thickness: t, axis: "x", count: 2 },
     ];
-    if (p.type === "autoportante" && p.supports) cuts.push({
-      name: "Piedi", length: p.footLength, width: p.footWidth, thickness: p.footThickness, axis: "z", count: p.supports,
+    if (p.type === "freestanding" && p.supports) cuts.push({
+      name: tr("cut.feet"), length: p.footLength, width: p.footWidth, thickness: p.footThickness, axis: "z", count: p.supports,
     });
     const internalCuts = new Map();
     for (const { axis, length } of [...p.braces, ...p.carriers]) {
-      const name = axis === "x" ? "Supporto interno · Orizzontale" : "Supporto interno · Verticale";
+      const name = tr(axis === "x" ? "cut.internalHorizontal" : "cut.internalVertical");
       const key = `${axis}:${length}`;
       if (!internalCuts.has(key)) internalCuts.set(key, { name, length, width: p.braceWidth, thickness: t, axis, count: 0 });
       internalCuts.get(key).count++;
@@ -55,8 +59,8 @@
       cuts, innerWidth, innerHeight,
       area: w * h / 1e6,
       holes, supportPoints,
-      frameScrews: holes.filter(hole => hole.kind === "Angoli").length,
-      braceScrews: holes.filter(hole => hole.kind === "Rinforzi").length,
+      frameScrews: holes.filter(hole => hole.kind === "corners").length,
+      braceScrews: holes.filter(hole => hole.kind === "braces").length,
       supportScrews: p.supports * p.supportScrews,
     };
   }
@@ -66,7 +70,7 @@
     const holes = [];
     const mm = value => Math.round(value * 10) / 10;
     const add = (face, kind, u, v, clearance = Infinity) => {
-      const [along, across] = face === "Retro" ? [w, h] : [face === "Sinistra" || face === "Destra" ? h : w, d];
+      const [along, across] = face === "back" ? [w, h] : [face === "left" || face === "right" ? h : w, d];
       u = mm(u);
       v = mm(v);
       holes.push({ face, kind, u, v, clearance: Math.min(u, along - u, v, across - v, clearance) });
@@ -79,10 +83,10 @@
     const evenDepths = count => Array.from({ length: count }, (_, i) => mm(d * (i + 1) / (count + 1)));
     const cornerDepths = evenDepths(p.cornerScrews);
     const braceDepths = evenDepths(2);
-    for (const face of vertical ? ["Sinistra", "Destra"] : ["Alto", "Basso"]) {
+    for (const face of vertical ? ["left", "right"] : ["top", "bottom"]) {
       const span = vertical ? h : w;
       for (const u of [t / 2, span - t / 2]) {
-        for (const v of cornerDepths) add(face, "Angoli", u, v, t / 2);
+        for (const v of cornerDepths) add(face, "corners", u, v, t / 2);
       }
     }
     for (const piece of [...p.braces, ...p.carriers]) {
@@ -92,13 +96,13 @@
         const point = piece.start + end * piece.length;
         const u = t + piece.line;
         if (point === 0 || point === span) {
-          const face = horizontal ? (end ? "Destra" : "Sinistra") : (end ? "Basso" : "Alto");
-          for (const v of braceDepths) add(face, "Rinforzi", u, v);
+          const face = horizontal ? (end ? "right" : "left") : (end ? "bottom" : "top");
+          for (const v of braceDepths) add(face, "braces", u, v);
         } else {
           const inset = Math.min(t / 2, piece.length / 3);
           const along = t + point + (end ? -1 : 1) * inset;
           for (const offset of [-t / 6, t / 6]) {
-            add("Retro", "Rinforzi", horizontal ? along : u + offset, horizontal ? u + offset : along, Math.min(inset, t / 3));
+            add("back", "braces", horizontal ? along : u + offset, horizontal ? u + offset : along, Math.min(inset, t / 3));
           }
         }
       }
@@ -114,7 +118,7 @@
       for (const [index, depth] of footDepths.entries()) {
         const clearance = Math.min(x - start, end - x, depth, d - depth);
         const frame = { u: x, v: depth, clearance };
-        holes.push({ face: `Piede ${i + 1}`, kind: "Supporti", id: `P${i + 1}.${index + 1}`,
+        holes.push({ face: `foot ${i + 1}`, footIndex: i + 1, kind: "mounting", id: `P${i + 1}.${index + 1}`,
           u: mm(x - left), v: mm(depth - front), clearance, frame });
       }
     }
@@ -122,7 +126,7 @@
   }
 
   function mountingPoints(p) {
-    if (p.type !== "autoportante") return [];
+    if (p.type !== "freestanding") return [];
     return Array.from({ length: p.supports }, (_, i) => {
       const margin = Math.max(p.footWidth / 2, p.join === "horizontal" ? p.thickness : 0);
       const pitch = p.supports === 1 ? 0 : Math.min(p.width / p.supports, (p.width - 2 * margin) / (p.supports - 1));
@@ -170,8 +174,8 @@
       // Each end closes with two opposing flaps that reach past the midpoint.
       const endAllowance = depth + 2 * wrap;
       const cuts = [
-        { across: width + endAllowance, along: 2 * (height + depth) + wrap, wrapAxis: "altezza" },
-        { across: 2 * (width + depth) + wrap, along: height + endAllowance, wrapAxis: "larghezza" },
+        { across: width + endAllowance, along: 2 * (height + depth) + wrap, wrapAxis: "height" },
+        { across: 2 * (width + depth) + wrap, along: height + endAllowance, wrapAxis: "width" },
       ];
       return stock.rotate ? [...cuts, ...cuts.map(cut => ({ ...cut, across: cut.along, along: cut.across }))] : cuts;
     });
@@ -213,7 +217,7 @@
       for (const line of positions) carriers.push({ axis, line, start: 0, length: axis === "x" ? width : height, level: 1 });
     }
     const fillDepth = p.stack * stock.sheetDepth;
-    const mountedFeet = p.type === "autoportante" && p.supports > 0;
+    const mountedFeet = p.type === "freestanding" && p.supports > 0;
     return {
       ...p,
       footLength: mountedFeet ? Math.max(p.footLength, fillDepth + p.wallGap + p.footThickness) : p.footLength,
@@ -366,17 +370,17 @@
     const { sizing, width, height, depth, feetEnabled, ...fields } = saved;
     const defaults = panel(saved.type);
     const p = { ...defaults, ...fields };
-    if (p.type === "autoportante" && feetEnabled === false) p.supports = 0;
+    if (p.type === "freestanding" && feetEnabled === false) p.supports = 0;
     if (sizing === "modules" || width == null || height == null || depth == null) return p;
 
     const { sheetWidth, sheetHeight, sheetDepth } = stock;
     const nearest = value => Math.max(1, Math.min(12, Math.round(value)));
-    const starterHeight = p.type === "autoportante" ? 1800 : 1200;
+    const starterHeight = p.type === "freestanding" ? 1800 : 1200;
     if (p.thickness === 18 && width === 1200 && height === starterHeight && depth === 100) {
       p.thickness = defaults.thickness;
     }
     p.stack = nearest(depth / sheetDepth);
-    const feet = p.type === "autoportante" && p.supports > 0;
+    const feet = p.type === "freestanding" && p.supports > 0;
     const fit = orientation => {
       const sideways = orientation === "sideways";
       const stepWidth = sideways ? sheetHeight : sheetWidth;
@@ -447,7 +451,7 @@
     };
   }
 
-  const api = { types, defaultStock, panel, restorePanel, panelDimensions, fitsFabricWidth, editEdge, rotateTile, removeTile, derive, summarize };
+  const api = { types, legacyTypes, defaultStock, panel, restorePanel, panelDimensions, fitsFabricWidth, editEdge, rotateTile, removeTile, derive, summarize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PanelMath = api;
 })(globalThis);

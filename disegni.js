@@ -1,7 +1,13 @@
-(function () {
+(function (root) {
   "use strict";
   const { types } = PanelMath;
-  const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
+  const tr = (key, vars) => (root.I18n?.t ?? (value => value))(key, vars);
+  const faceLabel = face => face.startsWith("foot")
+    ? tr("face.foot", { n: face.split(" ")[1] })
+    : tr("face." + face);
+  const makeFormatter = () => new Intl.NumberFormat(root.I18n?.locale() === "it" ? "it-IT" : "en-US", { maximumFractionDigits: 2 });
+  let format = makeFormatter();
+  root.addEventListener?.("languagechange", () => { format = makeFormatter(); });
   const number = value => format.format(value);
   const cm = value => number(value / 10);
   const dimensions = (...values) => values.map(value => value == null ? "–" : cm(value)).join(" × ") + " cm";
@@ -14,7 +20,7 @@
   function drawingScale(panels) {
     let minimum = 0, minimumForPaper = 0;
     for (const p of panels) {
-      const feet = p.type === "autoportante" && p.supports;
+      const feet = p.type === "freestanding" && p.supports;
       const sideSpan = feet ? p.footLength : p.depth;
       minimum = Math.max(minimum, p.width * 3 / 187, p.height * 3 / 168,
         sideSpan * 3 / 132, p.depth * 3 / 150, feet ? p.footWidth * 3 / 187 : 0);
@@ -163,7 +169,7 @@
       const pw = tile.width * scale, ph = tile.height * scale;
       const size = dimensions(tile.width, tile.height, layerDepths[0]);
       const caption = tileCaption(size, index, pw, ph);
-      return '<g><title>Lastra ' + (index + 1) + ' · ' + size + '</title>'
+      return '<g><title>' + tr("draw.sheetTitle", { n: index + 1, size }) + '</title>'
         + board(px, py, pw, ph, "#bed4e6", "#5b7890")
         + (caption ? '<text x="' + (px + pw / 2) + '" y="' + (py + ph / 2) + '" text-anchor="middle"'
           + ' dominant-baseline="central" class="svg-callout"' + (caption.font < 9.5 ? ' style="font-size:' + caption.font.toFixed(1) + 'px"' : "")
@@ -172,39 +178,40 @@
     let layerX = side;
     const stack = fill ? layerDepths.map(layer => {
       const size = layer * scale;
-      const markup = '<g><title>Strato · ' + dimensions(layer) + '</title>'
+      const markup = '<g><title>' + tr("draw.layerTitle", { size: dimensions(layer) }) + '</title>'
         + board(layerX, y + t, size, h - 2 * t, "#bed4e6", "#5b7890") + '</g>';
       layerX += size;
       return markup;
     }).join("") : "";
     const notesY = floor + footHeight + (feet ? 72 : 45);
-    const frontTitle = fill ? "SCHEMA LASTRE" : p.type === "cloud" ? "PIANTA TELAIO" : "FRONTE TELAIO";
-    const sideTitle = fill ? "SEZIONE STRATI" : feet ? "LATO E DISTACCO" : "SEZIONE LATERALE";
-    const lateralFace = data.holes.some(hole => hole.face === "Destra") ? "Destra" : "Sinistra";
+    const frontTitle = tr(fill ? "draw.frontSheets" : p.type === "cloud" ? "draw.plan" : "draw.front");
+    const sideTitle = tr(fill ? "draw.sectionLayers" : feet ? "draw.sideGap" : "draw.sideSection");
+    const lateralFace = data.holes.some(hole => hole.face === "right") ? "right" : "left";
     const lateralHoles = fill ? [] : data.holes.filter(hole => hole.face === lateralFace);
     const sideScrews = holeMarkers(lateralHoles.map(({ u, v, clearance }) => ({
       x: side + v * scale, y: y + u * scale, clearance,
     })), scale, { left: side, right: side + d, top: y, bottom: floor });
-    const alt = fill ? "Disposizione di " + tiles.length + " lastre per strato, " + layerDepths.length + " strati"
-      : "Quote pannello " + types[p.type].label.toLowerCase();
+    const alt = fill
+      ? tr("draw.sheetsAlt", { n: tiles.length, layers: layerDepths.length })
+      : tr("draw.dimensionsAlt", { type: root.I18n?.typeName(p.type) ?? types[p.type].label.toLowerCase() });
     const frontCenter = x + w / 2, sideCenter = sideX + sideSpan / 2;
     return `<svg class="orthographic assembly" viewBox="0 0 ${sheetWidth} ${notesY + 21}" role="img"
-      aria-label="${alt} in centimetri" data-scale="${scale}" data-front-span="${w}" data-side-span="${sideSpan}">
+      aria-label="${alt} ${tr("draw.unitCm")}" data-scale="${scale}" data-front-span="${w}" data-side-span="${sideSpan}">
       <g class="assembly-front">
         <text class="svg-label" x="${frontCenter}" y="16" text-anchor="middle">${frontTitle}</text>
         ${inner}${frame}${tileShapes}${internalSupports(p, x, y, scale)}
-        ${measure(x, floor, x + w, floor, width, 13, false, "Base ")}
-        ${measure(x, y, x, floor, p.height, -14, true, "Altezza ")}
-        <text class="svg-dim" x="${frontCenter}" y="${notesY}" text-anchor="middle">Vano ${dimensions(data.innerWidth, data.innerHeight, p.fillDepth)}</text>
+        ${measure(x, floor, x + w, floor, width, 13, false, tr("draw.base"))}
+        ${measure(x, y, x, floor, p.height, -14, true, tr("draw.height"))}
+        <text class="svg-dim" x="${frontCenter}" y="${notesY}" text-anchor="middle">${tr("draw.core", { size: dimensions(data.innerWidth, data.innerHeight, p.fillDepth) })}</text>
       </g>
       <g class="assembly-side">
         <text class="svg-label" x="${sideCenter}" y="16" text-anchor="middle">${sideTitle}</text>
         ${board(side, y, d, h)}${stack}${foot}${sideScrews}
-        ${measure(side, floor, side + d, floor, depth, 13, false, "Prof. ")}
-        ${lateralHoles.length ? `<text class="svg-callout" x="${sideCenter}" y="${notesY}" text-anchor="middle">Fori lato ${lateralFace === "Destra" ? "destro" : "sinistro"}</text>` : ""}
+        ${measure(side, floor, side + d, floor, depth, 13, false, tr("draw.depth"))}
+        ${lateralHoles.length ? `<text class="svg-callout" x="${sideCenter}" y="${notesY}" text-anchor="middle">${tr(lateralFace === "right" ? "draw.holesRight" : "draw.holesLeft")}</text>` : ""}
         ${fill ? `<text class="svg-dim" x="${sideCenter}" y="${notesY}" text-anchor="middle">${layerDepths.length} × ${dimensions(layerDepths[0])}</text>` : ""}
       </g>
-      <text class="svg-dim print-scale" x="22" y="${notesY + 13}">Scala 1:${number(ratio)}</text>
+      <text class="svg-dim print-scale" x="22" y="${notesY + 13}">${tr("draw.scale", { n: number(ratio) })}</text>
     </svg>`;
   }
 
@@ -309,10 +316,10 @@
     const highlighted = ["#6597bf","#5789b1","#4b779d","#5785ab","#8ab6d6","#4b779d"];
     const vert = p.join === "vertical";
     const offsets = {
-      Sinistra: add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood),
-      Destra: add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood),
-      Alto: add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood),
-      Basso: add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood),
+      left: add(0,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood),
+      right: add(w-t,vert ? 0 : t,0,t,vert ? h : h-2*t,d,wood),
+      top: add(vert ? t : 0,0,0,vert ? w-2*t : w,t,d,wood),
+      bottom: add(vert ? t : 0,h-t,0,vert ? w-2*t : w,t,d,wood),
     };
     const { parts, layerDepths } = data.absorption;
     const depths = explosion ? layerDepths : [p.fillDepth];
@@ -337,23 +344,23 @@
       rearMembers.push({ x, y, width, height, offset });
     }
     for (const [i, foot] of data.supportPoints.entries()) {
-      offsets[`Piede ${i + 1}`] = add(foot.left,h,foot.front,p.footWidth,p.footThickness,p.footLength,wood);
+      offsets[`foot ${i + 1}`] = add(foot.left,h,foot.front,p.footWidth,p.footThickness,p.footLength,wood);
     }
     const screwLength = Math.min(55, t + 25) * explosion;
     const screwGap = spread * .12;
     const screwPositions = data.holes.flatMap(hole => {
       const { face, frame, u, v } = hole;
       const placements = {
-        Sinistra: [[0, u, v], [-1,0,0]],
-        Destra: [[w, u, v], [1,0,0]],
-        Alto: [[u,0,v], [0,-1,0]],
-        Basso: [[u,h,v], [0,1,0]],
-        Retro: [[u,v,d], [0,0,1]],
+        left: [[0, u, v], [-1,0,0]],
+        right: [[w, u, v], [1,0,0]],
+        top: [[u,0,v], [0,-1,0]],
+        bottom: [[u,h,v], [0,1,0]],
+        back: [[u,v,d], [0,0,1]],
       };
       const [origin, direction] = frame
         ? [[frame.u,h+p.footThickness,frame.v], [0,1,0]]
         : placements[face];
-      const member = face === "Retro" && rearMembers.find(({ x, y, width, height }) =>
+      const member = face === "back" && rearMembers.find(({ x, y, width, height }) =>
         u >= x && u <= x + width && v >= y && v <= y + height);
       const offset = offsets[face] ?? member?.offset ?? [0,0,0];
       const at = distance => project(...origin.map((coord, i) => coord + offset[i] + distance * direction[i]));
@@ -391,7 +398,7 @@
       const [tx, ty] = screen(tip);
       const [ox, oy] = screen(base);
       const markup = `<g class="model-screw" pointer-events="none">
-        <title>${hole.id ?? hole.kind} · ${hole.face}</title>
+        <title>${hole.id ?? tr("kind." + hole.kind)} · ${faceLabel(hole.face)}</title>
         ${explosion ? `<path d="M${ox} ${oy}L${tx} ${ty}" stroke="#55748b" stroke-dasharray="2 3"/>
         <path d="M${tx} ${ty}L${hx} ${hy}" stroke="var(--screw-edge)" stroke-width="${radius * scale}" stroke-linecap="round"/>
         <path d="M${tx} ${ty}L${hx} ${hy}" stroke="var(--screw-color)" stroke-width="${radius * scale * .65}" stroke-linecap="round"/>` : ""}
@@ -419,16 +426,16 @@
         action = ` data-tile="${face.tile}"`;
         if (focusable.get(face.tile)?.face === face) {
           const { width, height } = data.absorption.tiles[face.tile];
-          action += ` tabindex="0" role="button" aria-label="Lastra ${face.tile + 1}, ${dimensions(width, height, layerDepths[0])}" aria-pressed="${face.tile === selectedTile}"`;
+          action += ` tabindex="0" role="button" aria-label="${tr("draw.tileAria", { n: face.tile + 1, size: dimensions(width, height, layerDepths[0]) })}" aria-pressed="${face.tile === selectedTile}"`;
         }
       }
       const edge = face.source ? `stroke="${face.color}" stroke-width=".25"`
         : 'stroke="#594e3e" stroke-opacity=".5" stroke-width="1.05"';
       return `<polygon${action} points="${polygonPoints(face.v)}" fill="${face.color}" ${edge} stroke-linejoin="round"/>`;
     }).join("");
-    return `<svg class="model-view" viewBox="${260 - viewportWidth / 2} 0 ${viewportWidth} 360" role="${interactive ? "group" : "img"}" aria-label="Anteprima tridimensionale del pannello ${types[p.type].label.toLowerCase()}">
+    return `<svg class="model-view" viewBox="${260 - viewportWidth / 2} 0 ${viewportWidth} 360" role="${interactive ? "group" : "img"}" aria-label="${tr("draw.modelAria", { type: root.I18n?.typeName(p.type) ?? types[p.type].label.toLowerCase() })}">
       <g class="model-geometry">${geometry}</g>
-      ${interactive && !explosion ? `<text x="260" y="348" text-anchor="middle" class="svg-dim">Telaio · ${dimensions(w, h, d)}</text>` : ""}
+      ${interactive && !explosion ? `<text x="260" y="348" text-anchor="middle" class="svg-dim">${tr("draw.frameCaption", { size: dimensions(w, h, d) })}</text>` : ""}
     </svg>`;
   }
 
@@ -482,7 +489,7 @@
     };
     const x = moveInside(cx, left, right), y = moveInside(cy, top, bottom);
     if (Math.hypot(x - cx, y - cy) <= padding + radius) return exact;
-    return `<g><title>Il tratto arancio collega il simbolo al centro esatto del foro.</title>
+    return `<g><title>${tr("draw.markerNote")}</title>
       <path class="hole-marker-link" d="M${cx} ${cy}L${x} ${y}"/>${exact}${dot("hole-marker", x, y, symbolRadius)}</g>`;
   }
 
@@ -502,25 +509,25 @@
   }
 
   function drilling(p, data, { scale, ratio }) {
-    const order = ["Sinistra", "Destra", "Alto", "Basso"];
+    const order = ["left", "right", "top", "bottom"];
     const sections = new Map(order.map(face => [face, []]));
     for (const hole of data.holes) {
       if (!sections.has(hole.face)) sections.set(hole.face, []);
       sections.get(hole.face).push(hole);
       if (hole.frame) {
-        if (!sections.has("Basso")) sections.set("Basso", []);
-        sections.get("Basso").push({ kind: hole.face, id: hole.id, ...hole.frame });
+        if (!sections.has("bottom")) sections.set("bottom", []);
+        sections.get("bottom").push({ kind: hole.face, id: hole.id, ...hole.frame });
       }
     }
     const rank = face => order.includes(face) ? order.indexOf(face) : order.length;
     const sectionsHtml = [...sections].sort(([a], [b]) => rank(a) - rank(b)).map(([face, holes]) => {
-      const lateral = face === "Sinistra" || face === "Destra";
-      const foot = face.startsWith("Piede");
-      const [width, height, firstOrigin, secondOrigin] = lateral ? [p.depth, p.height, "Dall’alto", "Dal fronte"]
-        : face === "Retro" ? [p.width, p.height, "Da sinistra", "Dall’alto"]
-        : foot ? [p.footLength, p.footWidth, "Dalla punta anteriore", "Dal bordo inferiore"]
-        : [p.width, p.depth, "Da sinistra", "Dal fronte"];
-      const feet = face === "Basso" ? data.supportPoints : [];
+      const lateral = face === "left" || face === "right";
+      const foot = face.startsWith("foot");
+      const [width, height, firstOrigin, secondOrigin] = lateral ? [p.depth, p.height, tr("draw.fromTop"), tr("draw.fromFront")]
+        : face === "back" ? [p.width, p.height, tr("draw.fromLeft"), tr("draw.fromTop")]
+        : foot ? [p.footLength, p.footWidth, tr("draw.fromFrontTip"), tr("draw.fromBottomEdge")]
+        : [p.width, p.depth, tr("draw.fromLeft"), tr("draw.fromFront")];
+      const feet = face === "bottom" ? data.supportPoints : [];
       const front = Math.min(0, ...feet.map(item => item.front));
       const rear = Math.max(height, ...feet.map(item => item.front + p.footLength));
       const left = (drillWidth - width * scale) / 2;
@@ -561,37 +568,39 @@
       const quoteLeft = Math.max(dimensionPadding + 17, ...quoteLabels.map(label => x(0) - label.x + label.half));
       const footprints = feet.map(item =>
         board(x(item.left), y(item.front), p.footWidth * scale, p.footLength * scale)).join("");
-      const wood = face === "Retro"
+      const wood = face === "back"
         ? woodenFrame(p, x(0), y(0), scale) + internalSupports(p, x(0), y(0), scale, true)
         : board(x(0), y(0), width * scale, height * scale);
       const bounds = { left, right: x(width), top: y(0), bottom: y(height) };
       const positions = holeMarkers(centers.map(({ horizontal, vertical, clearance }) => ({
         x: x(horizontal), y: y(vertical), clearance,
       })), scale, bounds);
+      const useLabel = kind => kind.startsWith("foot") ? faceLabel(kind) : tr("kind." + kind);
       const rows = holes.map(({ id, kind, u, v }, i) =>
-        `<tr><td>${id ?? i + 1}</td><td>${kind === "Rinforzi" ? "Supporti interni" : kind}</td><td>${cm(foot ? v : u)}</td><td>${cm(foot ? u : v)}</td></tr>`).join("");
-      const title = { Alto:"Sopra", Basso:"Sotto", Retro:"Giunzioni interne · vista posteriore" }[face] ?? face;
+        `<tr><td>${id ?? i + 1}</td><td>${useLabel(kind)}</td><td>${cm(foot ? v : u)}</td><td>${cm(foot ? u : v)}</td></tr>`).join("");
+      const title = face.startsWith("foot") ? faceLabel(face)
+        : ({ top: tr("edge.top"), bottom: tr("edge.bottom"), back: tr("draw.internalJoints") })[face] ?? faceLabel(face);
       return `<div class="drill-face"><h4>${title}</h4>
         <div class="drill-content">
-          <svg class="drill-drawing" viewBox="0 0 ${drillWidth} ${contentBottom + 46}" role="img" aria-label="${title}, ${holes.length} fori quotati in centimetri" data-scale="${scale}" data-span="${width * scale}" data-quote-padding="${quotePadding}" data-quote-left="${quoteLeft}">
+          <svg class="drill-drawing" viewBox="0 0 ${drillWidth} ${contentBottom + 46}" role="img" aria-label="${tr("draw.drillAria", { title, n: holes.length })}" data-scale="${scale}" data-span="${width * scale}" data-quote-padding="${quotePadding}" data-quote-left="${quoteLeft}">
             <g class="drill-geometry">
             ${footprints}
             ${wood}
             ${measure(x(0), bottom, x(width), bottom, width, 11)}
             ${measure(x(0), y(0), x(0), y(height), height, -dimensionPadding, true)}
             ${above}${beside}${positions}
-            <text class="svg-dim print-scale" x="${left}" y="${contentBottom + 40}">Scala 1:${number(ratio)}</text>
+            <text class="svg-dim print-scale" x="${left}" y="${contentBottom + 40}">${tr("draw.scale", { n: number(ratio) })}</text>
             </g>
           </svg>
-          <table><thead><tr><th scope="col">Foro</th><th scope="col">Uso</th><th scope="col">${firstOrigin} (cm)</th><th scope="col">${secondOrigin} (cm)</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="4">Nessun foro previsto.</td></tr>'}</tbody>
+          <table><thead><tr><th scope="col">${tr("draw.hole")}</th><th scope="col">${tr("draw.use")}</th><th scope="col">${firstOrigin} (cm)</th><th scope="col">${secondOrigin} (cm)</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="4">${tr("draw.noHoles")}</td></tr>`}</tbody>
           </table>
         </div></div>`;
     }).join("");
-    const footNote = data.supportPoints.length ? '<p class="hint">Nei disegni dei piedi la punta anteriore è a sinistra. Lo stesso codice P identifica il foro sul piede e nella vista Sotto.</p>' : "";
-    const quoteNote = data.holes.length ? '<p class="hint">Le quote in arancio indicano la distanza dal bordo di riferimento, riportato in tabella.</p>' : "";
-    return `<section class="drilling"><h3>Fori e viti</h3>${quoteNote}${footNote}<div class="drill-grid">${sectionsHtml}</div></section>`;
+    const footNote = data.supportPoints.length ? `<p class="hint">${tr("draw.footNote")}</p>` : "";
+    const quoteNote = data.holes.length ? `<p class="hint">${tr("draw.orangeNote")}</p>` : "";
+    return `<section class="drilling"><h3>${tr("draw.holesTitle")}</h3>${quoteNote}${footNote}<div class="drill-grid">${sectionsHtml}</div></section>`;
   }
 
-  globalThis.PanelDraw = { technical, perspective, absorption, drilling, dimensions, number, cm, drawingScale, layoutDrawings };
-})();
+  root.PanelDraw = { technical, perspective, absorption, drilling, dimensions, number, cm, drawingScale, layoutDrawings };
+})(globalThis);

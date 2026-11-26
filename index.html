@@ -1,137 +1,151 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Calcola la distinta, i tagli e le quote dei tuoi pannelli acustici.">
-  <title>Configuratore pannelli acustici</title>
-  <link rel="stylesheet" href="style.css?v=36">
-  <script src="calcoli.js?v=32" defer></script>
-  <script src="disegni.js?v=40" defer></script>
-  <script src="app.js?v=32" defer></script>
+  <meta name="description" data-i18n-content="meta.description" content="Calculate the materials list, cuts and dimensions of your acoustic panels.">
+  <title data-i18n="meta.title">Acoustic panel configurator</title>
+  <link rel="stylesheet" href="style.css?v=37">
+  <script src="translations.js?v=1" defer></script>
+  <script src="i18n.js?v=1" defer></script>
+  <script src="calcoli.js?v=33" defer></script>
+  <script src="disegni.js?v=41" defer></script>
+  <script src="app.js?v=33" defer></script>
 </head>
 <body>
   <header class="bar">
     <div class="bar-inner">
-      <div class="brand"><span class="brand-icon" aria-hidden="true">◫</span> Pannelli acustici</div>
-      <nav aria-label="Vai a">
-        <a href="#configura">Configurazione</a>
-        <a href="#distinta">Distinta</a>
-        <a href="#costruzione">Costruzione</a>
+      <div class="brand"><span class="brand-icon" aria-hidden="true">◫</span> <span data-i18n="brand">Acoustic panels</span></div>
+      <nav aria-label="Jump to" data-i18n-aria-label="nav.aria">
+        <a href="#configura" data-i18n="nav.configuration">Configuration</a>
+        <a href="#distinta" data-i18n="nav.materials">Materials</a>
+        <a href="#costruzione" data-i18n="nav.construction">Construction</a>
       </nav>
-      <button type="button" id="print" class="button">Stampa / PDF</button>
+      <label class="lang"><span data-i18n="language.label">Language</span>
+        <select id="language" data-i18n-aria-label="language.aria">
+          <option value="en">English</option>
+          <option value="it">Italiano</option>
+        </select>
+      </label>
+      <button type="button" id="print" class="button" data-i18n="action.print">Print / PDF</button>
     </div>
   </header>
   <main>
     <div class="page-head">
       <div>
-        <h1>Configuratore pannelli</h1>
-        <p>Dalle misure finali alla distinta e ai disegni di costruzione.</p>
+        <h1 data-i18n="page.title">Panel configurator</h1>
+        <p data-i18n="page.subtitle">From finished dimensions to the materials list and construction drawings.</p>
       </div>
-      <label class="project-label">Nome progetto
-        <input type="text" id="project" maxlength="100" placeholder="Es. Marco Studio">
+      <label class="project-label"><span data-i18n="field.projectName">Project name</span>
+        <input type="text" id="project" maxlength="100" data-i18n-placeholder="field.projectNamePlaceholder" placeholder="E.g. Marco Studio">
       </label>
     </div>
     <div class="alerts" role="status" id="alerts" hidden></div>
     <div class="print-title" id="print-title"></div>
-    <p class="print-instructions">Stampa su A4 al 100% per rispettare la scala indicata.</p>
-    <section id="configura" class="workspace" aria-label="Configurazione pannelli">
+    <p class="print-instructions" data-i18n="print.instructions">Print on A4 at 100% to keep the indicated scale.</p>
+    <section id="configura" class="workspace" aria-label="Panel configuration" data-i18n-aria-label="workspace.aria">
       <section class="card viewer" id="viewer">
         <div class="card-head">
-          <h2 id="preview-title">Anteprima pannello</h2>
-          <div class="segments view-tabs" aria-label="Vista pannello">
-            <button type="button" data-view="3d" aria-pressed="true">3D</button>
-            <button type="button" data-view="technical" aria-pressed="false">Quote</button>
-            <button type="button" data-view="fill" aria-pressed="false">Lastre</button>
+          <h2 id="preview-title" data-i18n="viewer.title">Panel preview</h2>
+          <div class="segments view-tabs" aria-label="Panel view" data-i18n-aria-label="view.aria">
+            <button type="button" data-view="3d" data-i18n="view.3d" aria-pressed="true">3D</button>
+            <button type="button" data-view="technical" data-i18n="view.dimensions" aria-pressed="false">Dimensions</button>
+            <button type="button" data-view="fill" data-i18n="view.sheets" aria-pressed="false">Sheets</button>
           </div>
         </div>
         <div class="canvas" id="preview" aria-describedby="gesture-help"></div>
-        <div id="module-controls" class="module-controls" role="group" aria-label="Modifica dimensioni e strati" hidden></div>
-        <p class="hint" id="gesture-help" hidden>Trascina per ruotare, Maiusc + trascina per spostare, scorri per zoomare. Su touch, usa due dita per spostare e zoomare.</p>
+        <div id="module-controls" class="module-controls" role="group" aria-label="Edit size and layers" data-i18n-aria-label="module.aria" hidden></div>
+        <p class="hint" id="gesture-help" data-i18n="help.gesture" hidden>Drag to rotate, Shift + drag to pan, scroll to zoom. On touch, use two fingers to pan and zoom.</p>
         <div class="view-controls tile-controls" id="tile-controls">
-          <div role="status"><strong id="tile-selection"></strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
+          <div role="status"><strong id="tile-selection">Select a sheet in the model.</strong><p class="hint" id="tile-rotation-note"></p><p class="hint" id="tile-removal-note"></p></div>
           <div class="tile-actions">
-            <button type="button" id="rotate-tile" class="button primary" disabled>↻ Ruota di 90°</button>
-            <button type="button" id="remove-tile" class="button quiet" disabled>Rimuovi lastra</button>
+            <button type="button" id="rotate-tile" class="button primary" data-i18n="action.rotateTile" disabled>Rotate 90°</button>
+            <button type="button" id="remove-tile" class="button quiet" data-i18n="action.removeTile" disabled>Remove sheet</button>
           </div>
         </div>
         <div class="view-controls" id="rotation-controls">
-          <label>Vista esplosa <input type="range" id="exploded" min="0" max="100" value="0"></label>
-          <button type="button" class="button" id="reset-zoom" hidden>Ripristina vista</button>
+          <label><span data-i18n="control.exploded">Exploded view</span> <input type="range" id="exploded" min="0" max="100" value="0"></label>
+          <button type="button" class="button" id="reset-zoom" data-i18n="control.resetZoom" hidden>Reset view</button>
         </div>
         <p class="hint" id="fabric-limit"></p>
         <dl class="preview-footer" id="preview-footer">
-          <div><dt>Ingombro esterno con telaio</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
-          <div><dt>Singola lastra assorbente</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
+          <div><dt data-i18n="preview.exterior">Outer size with frame</dt><dd id="preview-exterior"></dd><dd class="preview-pattern" id="preview-reinforcement" hidden></dd></div>
+          <div><dt data-i18n="preview.sheet">Single absorbent sheet</dt><dd id="preview-sheet"></dd><dd class="preview-pattern" id="preview-pattern"></dd></div>
         </dl>
-        <p class="hint">Misure in ordine base × altezza × profondità.</p>
+        <p class="hint" data-i18n="hint.sizeOrder">Measurements are width × height × depth.</p>
         <div class="fill-legend" id="fill-legend">
-          <span><i class="swatch whole"></i>Lastra intera</span>
-          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i>Supporto interno</span>
-          <span id="carrier-legend" hidden><i class="swatch carrier"></i>Supporto d’incrocio</span>
+          <span><i class="swatch whole"></i><span data-i18n="legend.wholeSheet">Whole sheet</span></span>
+          <span id="reinforcement-legend" hidden><i class="swatch reinforcement"></i><span data-i18n="legend.reinforcement">Internal brace</span></span>
+          <span id="carrier-legend" hidden><i class="swatch carrier"></i><span data-i18n="legend.carrier">Cross support</span></span>
         </div>
         <div id="drill-preview"></div>
       </section>
       <section class="card editor">
         <div class="card-head">
-          <h2>Pannelli</h2>
+          <h2 data-i18n="panels.title">Panels</h2>
           <div class="panel-actions">
-            <button type="button" class="button quiet" id="remove">Rimuovi</button>
-            <button type="button" class="button primary" id="add">+ Aggiungi</button>
+            <button type="button" class="button quiet" id="remove" data-i18n="action.remove">Remove</button>
+            <button type="button" class="button primary" id="add" data-i18n="action.add">+ Add</button>
           </div>
         </div>
-        <div id="panel-list" class="panel-list" aria-label="Configurazioni nel progetto"></div>
+        <div id="panel-list" class="panel-list" aria-label="Panel configurations in the project" data-i18n-aria-label="panels.aria"></div>
         <form id="panel-form">
           <div class="type-quantity">
-            <fieldset><legend>Tipologia</legend><div class="segments" id="types"></div></fieldset>
-            <div><label for="quantity">Quantità</label><div class="stepper">
-              <button type="button" data-quantity="-1" aria-label="Riduci quantità">−</button>
+            <fieldset><legend data-i18n="form.type">Type</legend><div class="segments" id="types"></div></fieldset>
+            <div><label for="quantity" data-i18n="form.quantity">Quantity</label><div class="stepper">
+              <button type="button" data-quantity="-1" data-i18n-aria-label="action.decreaseQuantity" aria-label="Decrease quantity">−</button>
               <input id="quantity" type="number" data-panel="quantity" min="1" max="200" step="1" inputmode="numeric">
-              <button type="button" data-quantity="1" aria-label="Aumenta quantità">+</button>
+              <button type="button" data-quantity="1" data-i18n-aria-label="action.increaseQuantity" aria-label="Increase quantity">+</button>
             </div></div>
           </div>
           <fieldset>
-            <legend>Dimensionamento a lastre intere</legend>
+            <legend data-i18n="form.sizing">Sized in whole sheets</legend>
             <div id="module-fields">
               <div id="uniform-grid">
               <div class="grid three">
-                <label>Lastre sulla base<input type="number" data-panel="columns" min="1" max="12" step="1"></label>
-                <label id="module-row-label"><span>Lastre in altezza</span><input type="number" data-panel="rows" min="1" max="12" step="1"></label>
-                <label>Strati sovrapposti<input type="number" data-panel="stack" min="1" max="12" step="1"></label>
+                <label><span data-i18n="form.columns">Sheets along the width</span><input type="number" data-panel="columns" min="1" max="12" step="1"></label>
+                <label id="module-row-label"><span data-i18n="form.rows">Sheets along the height</span><input type="number" data-panel="rows" min="1" max="12" step="1"></label>
+                <label><span data-i18n="form.stack">Overlapping layers</span><input type="number" data-panel="stack" min="1" max="12" step="1"></label>
               </div>
-              <label>Orientamento della lastra<select data-panel="orientation"><option value="upright">Lato corto in larghezza</option><option value="sideways">Lato lungo in larghezza</option></select></label>
+              <label><span data-i18n="form.orientation">Sheet orientation</span><select data-panel="orientation">
+                <option value="upright" data-i18n="form.orientationUpright">Short side along the width</option>
+                <option value="sideways" data-i18n="form.orientationSideways">Long side along the width</option>
+              </select></label>
               </div>
               <p class="hint" id="module-info"></p>
             </div>
           </fieldset>
           <details open>
-            <summary>Telaio e rivestimento</summary>
+            <summary data-i18n="form.frameWrap">Frame and covering</summary>
             <div class="grid two">
-              <label>Spessore legno (cm)<input type="number" data-panel="thickness" data-cm min="0.8" max="10" step="0.1"></label>
-              <label>Risvolto stoffa (cm)<input type="number" data-panel="wrap" data-cm min="0" max="25" step="0.1"></label>
-              <label>Giunto del telaio<select data-panel="join"><option value="vertical">Montanti interi</option><option value="horizontal">Traverse intere</option></select></label>
-              <label>Viti per angolo<input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
+              <label><span data-i18n="form.thickness">Wood thickness (cm)</span><input type="number" data-panel="thickness" data-cm min="0.8" max="10" step="0.1"></label>
+              <label><span data-i18n="form.wrap">Fabric overlap (cm)</span><input type="number" data-panel="wrap" data-cm min="0" max="25" step="0.1"></label>
+              <label><span data-i18n="form.join">Frame joint</span><select data-panel="join">
+                <option value="vertical" data-i18n="form.joinVertical">Full uprights</option>
+                <option value="horizontal" data-i18n="form.joinHorizontal">Full rails</option>
+              </select></label>
+              <label><span data-i18n="form.cornerScrews">Screws per corner</span><input type="number" data-panel="cornerScrews" min="0" max="12" step="1"></label>
             </div>
           </details>
           <details>
-            <summary>Supporti e montaggio</summary>
+            <summary data-i18n="form.supportsMounting">Supports and mounting</summary>
             <div class="grid two">
-              <label>Supporti per pannello<input type="number" data-panel="supports" min="0" max="24" step="1"></label>
-              <label>Viti extra per supporto<input type="number" data-panel="supportScrews" min="0" max="24" step="1"></label>
+              <label><span data-i18n="form.supports">Supports per panel</span><input type="number" data-panel="supports" min="0" max="24" step="1"></label>
+              <label><span data-i18n="form.supportScrews">Extra screws per support</span><input type="number" data-panel="supportScrews" min="0" max="24" step="1"></label>
             </div>
             <div id="feet">
               <div class="grid three">
-                <label>Base piede (cm)<input type="number" data-panel="footWidth" data-cm min="2.5" max="50" step="0.1"></label>
-                <label>Altezza piede (cm)<input type="number" data-panel="footThickness" data-cm min="0.8" max="10" step="0.1"></label>
-                <label>Profondità piede (cm)<input id="foot-length" type="number" data-panel="footLength" data-cm min="5" max="150" step="0.1" aria-describedby="foot-length-note"></label>
+                <label><span data-i18n="form.footWidth">Foot width (cm)</span><input type="number" data-panel="footWidth" data-cm min="2.5" max="50" step="0.1"></label>
+                <label><span data-i18n="form.footThickness">Foot height (cm)</span><input type="number" data-panel="footThickness" data-cm min="0.8" max="10" step="0.1"></label>
+                <label><span data-i18n="form.footLength">Foot depth (cm)</span><input id="foot-length" type="number" data-panel="footLength" data-cm min="5" max="150" step="0.1" aria-describedby="foot-length-note"></label>
               </div>
-              <label>Distacco da parete (cm)<input type="number" data-panel="wallGap" data-cm min="0" max="80" step="0.1"></label>
+              <label><span data-i18n="form.wallGap">Distance from wall (cm)</span><input type="number" data-panel="wallGap" data-cm min="0" max="80" step="0.1"></label>
               <p class="hint" id="foot-length-note" hidden></p>
             </div>
           </details>
           <div class="editor-actions">
-            <a class="button primary" href="#viewer">Torna all’anteprima</a>
-            <button type="button" class="button" id="duplicate">Duplica</button>
+            <a class="button primary" href="#viewer" data-i18n="action.backToPreview">Back to preview</a>
+            <button type="button" class="button" id="duplicate" data-i18n="action.duplicate">Duplicate</button>
           </div>
         </form>
       </section>
@@ -139,19 +153,19 @@
     <div class="results" id="results">
       <section id="distinta" class="section">
         <div class="section-head">
-          <div><h2>Distinta materiali</h2><p id="summary"></p></div>
-          <button type="button" class="button primary" id="csv">Scarica CSV</button>
+          <div><h2 data-i18n="results.materialsTitle">Materials list</h2><p id="summary"></p></div>
+          <button type="button" class="button primary" id="csv" data-i18n="action.downloadCsv">Download CSV</button>
         </div>
         <details class="card stock">
-          <summary>Formati di acquisto</summary>
+          <summary data-i18n="stock.title">Purchase formats</summary>
           <div class="grid four">
-            <label>Lunghezza base tavole (cm)<input type="number" data-stock="board" data-cm min="10" max="800" step="0.1"></label>
-            <label>Taglio lama (cm)<input type="number" data-stock="kerf" data-cm min="0" max="1.5" step="0.1"></label>
-            <label>Larghezza utile rotolo (cm)<input type="number" data-stock="roll" data-cm min="10" max="600" step="0.1"></label>
+            <label><span data-i18n="stock.board">Base board length (cm)</span><input type="number" data-stock="board" data-cm min="10" max="800" step="0.1"></label>
+            <label><span data-i18n="stock.kerf">Saw kerf (cm)</span><input type="number" data-stock="kerf" data-cm min="0" max="1.5" step="0.1"></label>
+            <label><span data-i18n="stock.roll">Usable fabric width (cm)</span><input type="number" data-stock="roll" data-cm min="10" max="600" step="0.1"></label>
           </div>
-          <p class="hint">Se un taglio supera la lunghezza base, la distinta propone un formato più lungo per quella sezione.</p>
-          <p class="hint">Un telo per pannello, da ripiegare su fronte, bordi e retro senza cuciture. La lunghezza di acquisto include lo scarto impostato.</p>
-          <label class="check"><input type="checkbox" data-stock="rotate"> Ruota i tagli di stoffa di 90° se conviene</label>
+          <p class="hint" data-i18n="stock.hintBoards">If a cut exceeds the base length, the materials list suggests a longer format for that section.</p>
+          <p class="hint" data-i18n="stock.hintFabric">One fabric piece per panel, folded over the front, edges and back without seams. The purchase length includes the set waste.</p>
+          <label class="check"><input type="checkbox" data-stock="rotate"> <span data-i18n="stock.rotate">Rotate fabric cuts by 90° when it saves material</span></label>
         </details>
         <div class="totals" id="totals"></div>
         <div class="card table-card" id="purchase"></div>
@@ -159,11 +173,11 @@
         <details class="card stock" id="cut-plan"></details>
       </section>
       <section id="costruzione" class="section">
-        <div class="section-head"><div><h2>Schede di costruzione</h2><p>Quote in centimetri. Misure in ordine base × altezza × profondità.</p></div></div>
+        <div class="section-head"><div><h2 data-i18n="guides.title">Construction sheets</h2><p data-i18n="guides.subtitle">Dimensions in centimetres. Measurements are width × height × depth.</p></div></div>
         <div id="guides"></div>
       </section>
       <section class="print-models" aria-labelledby="print-models-title">
-        <h2 id="print-models-title">Riepilogo 3D</h2>
+        <h2 id="print-models-title" data-i18n="summary3d.title">3D summary</h2>
         <div id="print-models"></div>
       </section>
     </div>

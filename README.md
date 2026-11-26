@@ -1,53 +1,62 @@
 # StudioPanels
 
-Configuratore web per pannelli acustici: dalle misure finali alla distinta materiali, ai piani di taglio e alle schede di costruzione.
+A web-based acoustic panel configurator: from finished dimensions to a bill of materials, cut plans and construction drawings.
 
-*Web-based acoustic panel configurator — from finished dimensions to a bill of materials, cut plans and construction drawings.*
+*Leggi la documentazione in italiano: [README.it.md](README.it.md).*
 
-![Anteprima di StudioPanels: configuratore con vista 3D di un pannello acustico](docs/preview.png)
+![StudioPanels preview: the configurator with a 3D view of an acoustic panel](docs/preview.png)
 
-## Cosa fa
+## What it does
 
-StudioPanels trasforma le misure di un pannello acustico in tutto ciò che serve per costruirlo. Si configurano tipo di pannello, lastre assorbenti, telaio, rivestimento in stoffa e sistemi di montaggio; l'app calcola automaticamente ingombri, quantità di materiale, tagli di legno e stoffa e genera le quote di costruzione.
+StudioPanels turns the dimensions of an acoustic panel into everything needed to build it. You configure the panel type, absorbent sheets, frame, fabric covering and mounting hardware; the app calculates the outer size, material quantities, wood and fabric cuts and construction drawings.
 
-L'interfaccia è in italiano e funziona interamente nel browser: nessun server, nessun build step e nessun dato inviato online.
+The interface runs entirely in the browser: no server, no build step, and no data sent online. **English is the default language; Italian is available from the language selector in the header or with `?lang=it` in the URL.** The choice is remembered in the browser.
 
-## Funzionalità
+## Features
 
-- **Anteprima interattiva** con tre viste: 3D, quote tecniche e disposizione delle lastre. Trascina per ruotare, Maiusc + trascina per spostare, scorri per zoomare; la vista esplosa mostra gli strati.
-- **Tipologie di pannello**: parete, autoportante (con piedi in legno) e cloud (con sospensione).
-- **Dimensionamento a lastre intere**: lastre sulla base e in altezza, strati sovrapposti e orientamento; modifica delle singole lastre (rotazione di 90° e rimozione).
-- **Telaio e rivestimento**: spessore del legno, risvolto della stoffa, giunto del telaio (montanti o traverse intere) e viti per angolo.
-- **Supporti e montaggio**: supporti per pannello, viti extra, dimensioni dei piedi e distacco da parete.
-- **Distinta materiali** con riepilogo, formati di acquisto (tavole, lama di taglio, rotolo di stoffa), piano di taglio ottimizzato e download CSV.
-- **Schede di costruzione** con disegni in scala e quote in centimetri, più un riepilogo 3D stampabile.
-- **Stampa / PDF**: layout A4 con scala indicata (stampare al 100%).
-- **Salvataggio automatico** del progetto nel `localStorage` del browser.
+- **Interactive preview** with three views: 3D, technical dimensions and sheet layout. Drag to rotate, Shift + drag to pan, scroll to zoom; the exploded view reveals the layers. Click a sheet to rotate or remove it.
+- **Panel types**: wall, freestanding (with wooden feet) and cloud (with suspension).
+- **Whole-sheet sizing**: sheets along the width and height, overlapping layers and sheet orientation, with per-sheet editing.
+- **Frame and covering**: wood thickness, fabric overlap, frame joint (full uprights or full rails) and screws per corner.
+- **Supports and mounting**: supports per panel, extra screws, foot dimensions and distance from the wall.
+- **Materials list** with totals, purchase formats (boards, saw kerf, fabric roll), an optimized cut plan and CSV download.
+- **Construction sheets** with to-scale drawings and dimensions in centimetres, plus a printable 3D summary.
+- **Print / PDF**: A4 layout with the indicated scale (print at 100%).
+- **Automatic saving** of the project in the browser's `localStorage`.
 
-## Avvio
+## Getting started
 
-Non ci sono dipendenze da installare. Apri semplicemente `index.html` nel browser:
+There is nothing to install. Open `index.html` in a browser:
 
 ```bash
 open index.html          # macOS
 ```
 
-In alternativa, se preferisci servirlo via HTTP locale:
+Or serve it locally over HTTP:
 
 ```bash
 python3 -m http.server 8000
-# poi apri http://localhost:8000
+# then open http://localhost:8000
 ```
 
-## Struttura del progetto
+## Languages
 
-| File | Contenuto |
+| File | Purpose |
 | --- | --- |
-| `index.html` | Struttura dell'interfaccia e dei form |
-| `style.css` | Stili, layout responsive e regole di stampa |
-| `calcoli.js` | Modello dati, geometria del pannello e calcoli di distinta/tagli |
-| `disegni.js` | Generazione dei disegni SVG (quote, assonometrie, fori) |
-| `app.js` | Logica dell'app, rendering della vista 3D e gestione dello stato |
-| `docs/preview.png` | Screenshot dell'interfaccia |
+| `translations.js` | English and Italian dictionaries; all user-facing text lives here |
+| `i18n.js` | Translation engine, `data-i18n` bindings and language switching |
 
-Il codice è JavaScript nativo (IIFE, senza framework): `calcoli.js` e `disegni.js` espongono rispettivamente le API `PanelMath` e `PanelDraw`, usate da `app.js`.
+All interface text, table headings, drawing captions, alerts and error messages are translated. Data keys (such as `wall` or `freestanding`) stay language-neutral, and projects saved before the translation are migrated automatically.
+
+## Project structure
+
+| File | Contents |
+| --- | --- |
+| `index.html` | Interface structure, forms and `data-i18n` bindings |
+| `style.css` | Styles, responsive layout and print rules |
+| `calcoli.js` | Data model, panel geometry and materials/cut calculations (`PanelMath`) |
+| `disegni.js` | SVG drawing generation: dimensions, axonometrics and holes (`PanelDraw`) |
+| `app.js` | App logic, 3D view rendering and state |
+| `docs/preview.png`, `docs/preview-it.png` | Screenshots of the English and Italian interface |
+
+The code is plain JavaScript (IIFEs, no framework). `calcoli.js` and `disegni.js` expose the `PanelMath` and `PanelDraw` APIs used by `app.js`.
