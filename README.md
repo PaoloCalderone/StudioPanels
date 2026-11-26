@@ -34,7 +34,7 @@ It runs entirely in the browser — no server, no build step, no data uploaded. 
 There is nothing to install. Open `index.html` in a browser:
 
 ```bash
-open index.html          # macOS
+open index.html
 ```
 
 Or serve it locally over HTTP:
@@ -52,7 +52,7 @@ English is the default. Switch to Italian from the selector in the header, or op
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | Interface, forms and `data-i18n` bindings |
+| `index.html` | Interface                                 |
 | `styles.css` | Styles, responsive layout and print rules |
 | `configurator.js` | App logic, 3D view rendering and project state |
 | `panel-calculations.js` | Data model, panel geometry, materials and cut calculations (`PanelMath`) |

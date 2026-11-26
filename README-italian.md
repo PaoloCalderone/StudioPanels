@@ -34,7 +34,7 @@ Funziona interamente nel browser: nessun server, nessuna build, nessun dato invi
 Non c'è nulla da installare. Apri `index.html` nel browser:
 
 ```bash
-open index.html          # macOS
+open index.html
 ```
 
 In alternativa, servilo via HTTP locale:
@@ -52,7 +52,7 @@ L'inglese è predefinito. Passa all'italiano dal selettore nell'header oppure ap
 
 | File | Contenuto |
 | --- | --- |
-| `index.html` | Interfaccia, form e attributi `data-i18n` |
+| `index.html` | Interfaccia                               |
 | `styles.css` | Stili, layout responsive e regole di stampa |
 | `configurator.js` | Logica dell'app, vista 3D e stato del progetto |
 | `panel-calculations.js` | Modello dati, geometria, distinta e calcolo dei tagli (`PanelMath`) |
